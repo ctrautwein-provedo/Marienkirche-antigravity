@@ -171,7 +171,10 @@ builder.Services.AddScoped<CmsService>();
 
 var app = builder.Build();
 
-await DbSeeder.SeedAsync(app.Services, app.Environment.ContentRootPath);
+await DbSeeder.SeedAsync(
+    app.Services,
+    app.Environment.ContentRootPath,
+    allowDemoAccounts: true);
 
 app.UseForwardedHeaders();
 

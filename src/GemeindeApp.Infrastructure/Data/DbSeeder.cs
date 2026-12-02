@@ -8,7 +8,10 @@ namespace GemeindeApp.Infrastructure.Data;
 
 public static class DbSeeder
 {
-    public static async Task SeedAsync(IServiceProvider services, string? contentRootPath = null)
+    public static async Task SeedAsync(
+        IServiceProvider services,
+        string? contentRootPath = null,
+        bool allowDemoAccounts = false)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -26,6 +29,9 @@ public static class DbSeeder
                 await roleManager.CreateAsync(new IdentityRole(role));
             }
         }
+
+        await ActivateDemoUsersAsync(db, allowDemoAccounts);
+        
 
         if (await db.ParishGroups.AnyAsync())
         {
@@ -96,6 +102,9 @@ public static class DbSeeder
             phoneVisible: false,
             "Ehrenamtlicher in der Gemeindeband „#Hashtag“, im Nachhaltigkeitsausschuss und Lektor.",
             [AppRoles.Benutzer]);
+
+            await ActivateDemoUsersAsync(db, allowDemoAccounts);
+        
 
         // Musikensembles & Gruppen der Ev.-Luth. Marienkirchgemeinde Leipzig-Stötteritz
         var kantoreichor = new ParishGroup
@@ -788,6 +797,23 @@ public static class DbSeeder
 
         await CmsSeeder.SeedAsync(db, userManager, contentRootPath);
         await KirchenvorstandSeeder.SeedAsync(db, userManager);
+    }
+
+    private static async Task ActivateDemoUsersAsync(ApplicationDbContext db, bool activate = true)
+    {
+        var demoUsers = await db.Users
+            .Where(user => user.Email != null && user.Email.EndsWith("@kirchgemeinde.local"))
+            .ToListAsync();
+
+        foreach (var user in demoUsers)
+        {
+            user.IsActive = activate;
+        }
+
+        if (demoUsers.Count > 0)
+        {
+            await db.SaveChangesAsync();
+        }
     }
 
     private static async Task<ApplicationUser> EnsureUserAsync(

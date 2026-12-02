@@ -4,41 +4,111 @@
 
 <PageTitle>Ev.-Luth. Marienkirchgemeinde Leipzig-Stötteritz</PageTitle>
 
-<section class="pub-hero">
-    <div class="pub-container">
-        <span class="badge badge-primary">Ev.-Luth. Marienkirchgemeinde Leipzig-Stötteritz</span>
-        <h1 class="pub-serif-h1">Willkommen in unserer offenen Kirche mitten in Stötteritz</h1>
-        <p class="pub-hero-lead">
-            Ob Sie sonntags zur Ruhe kommen möchten, ein Konzert besuchen, Begleitung bei Taufe, Trauung oder Abschied suchen oder Anschluss im Stadtteil finden wollen – hier kommen Sie direkt zum passenden Angebot.
-        </p>
-    </div>
-</section>
+<div class="pub-container pub-photo-hero-wrap">
+    <section class="pub-photo-hero">
+        <div class="pub-photo-hero-content">
+            <div class="pub-photo-hero-copy">
+                <span class="pub-sun-pill">☀️ Mitten in Leipzig-Stötteritz</span>
+                <h1 class="pub-photo-hero-title">Willkommen in einer lebendigen Gemeinde!</h1>
+                <p class="pub-photo-hero-lead">
+                    Sonntags 10 Uhr Gottesdienst, fünf Musikensembles, offener Kindergarten, Kreativ- &amp; Kochabende, Konzerte und Menschen, die einander begleiten.
+                </p>
+            </div>
+
+            @if (_worshipPreview.FirstOrDefault() is { } nextService)
+            {
+                <div class="pub-next-sunday-card">
+                    <div class="pub-next-sunday-label">Nächster Gottesdienst</div>
+                    <div class="pub-next-sunday-date">@nextService.StartLocal.ToString("ddd, dd.MM. · HH:mm") Uhr</div>
+                    <div class="pub-next-sunday-meta">
+                        <strong>@nextService.Title</strong>
+                        @if (nextService.Badges.Count > 0)
+                        {
+                            <span> · @string.Join(" · ", nextService.Badges.Take(3))</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(nextService.MusicName))
+                        {
+                            <span> · 🎶 @nextService.MusicName</span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </section>
+
+    <section class="pub-week-bar" aria-label="Wochenprogramm in unserer Gemeinde">
+        <div class="pub-week-head">
+            <div class="pub-week-title">✨ Was diese Woche bei uns los ist</div>
+            <div class="pub-week-sub">Aktive Gruppen · 5 Musikensembles · Offene Türen für alle Generationen</div>
+        </div>
+        <div class="pub-week-grid">
+            <div class="pub-week-day day-amber">
+                <strong>Mo</strong>
+                Kurrende (16:00)<br />
+                Posaunenchor (18:00)
+            </div>
+            <div class="pub-week-day day-emerald">
+                <strong>Di</strong>
+                Seniorentreff (09:30)<br />
+                mit Kaffee &amp; Fahrdienst
+            </div>
+            <div class="pub-week-day day-blue">
+                <strong>Mi</strong>
+                Gebetskreis (18:30)<br />
+                Kantoreichor (19:30)
+            </div>
+            <div class="pub-week-day day-indigo">
+                <strong>Do</strong>
+                Band „#Hashtag“ (19:30)<br />
+                Bibelabend (19:00)
+            </div>
+            <div class="pub-week-day day-rose">
+                <strong>Fr</strong>
+                Morgenlob (08:30)<br />
+                Malgruppe (19:30)
+            </div>
+            <div class="pub-week-day day-navy">
+                <strong>Sa &amp; So</strong>
+                @if (_publicEvents.FirstOrDefault() is { } nextEv)
+                {
+                    <span>@nextEv.Title<br /></span>
+                }
+                else
+                {
+                    <span>Konzerte &amp; Feste<br /></span>
+                }
+                Gottesdienst (10:00)
+            </div>
+        </div>
+    </section>
+</div>
 
 <div class="pub-container">
     <section class="pub-section">
         <div class="pub-section-head">
-            <h2 class="pub-serif-h2">Was führt Sie heute zu uns?</h2>
-            <p class="page-subtitle">Wählen Sie direkt Ihren Lebensbereich – statt langer Menüsuche.</p>
+            <h2 class="pub-serif-h2">Finden Sie Ihren Platz in unserer Gemeinde</h2>
+            <p class="page-subtitle">Geordnet nach Ihren Interessen und Lebensphasen – schauen Sie einfach vorbei!</p>
         </div>
 
-        <div class="audience-grid">
-            @foreach (var pillar in _pillars)
+        <div class="pub-audience-grid">
+            @for (var i = 0; i < _pillars.Count; i++)
             {
-                <a href="/zielgruppe/@pillar.Slug" class="audience-card">
-                    <div class="audience-icon">@pillar.IconEmoji</div>
+                var pillar = _pillars[i];
+                var tone = GetPillarTone(pillar.Slug, i);
+                <a href="/zielgruppe/@pillar.Slug" class="pub-audience-card @tone">
+                    <div class="pub-audience-icon-box" aria-hidden="true">@pillar.IconEmoji</div>
                     @if (!string.IsNullOrWhiteSpace(pillar.AudienceQuestion))
                     {
-                        <div class="audience-question">@pillar.AudienceQuestion</div>
+                        <div class="pub-audience-question">@pillar.AudienceQuestion</div>
                     }
-                    <h3 style="margin:0;">@pillar.NavTitle</h3>
-                    <p style="margin:0; font-size:0.9rem; color:var(--text-muted);">@pillar.Subtitle</p>
-                    <span class="pub-card-link">Öffnen →</span>
+                    <h3>@pillar.NavTitle</h3>
+                    <p>@pillar.Subtitle</p>
                 </a>
             }
         </div>
     </section>
 
-    <section class="pub-section" style="padding-top:0.5rem;">
+    <section class="pub-section" style="padding-top:0.25rem;">
         <div class="grid-2">
             <div class="card stack-md">
                 <div class="pub-section-head" style="margin-bottom:0;">
@@ -47,7 +117,7 @@
                 <div class="stack-sm">
                     @foreach (var ws in _worshipPreview)
                     {
-                        <div style="padding:0.65rem 0; border-bottom:1px solid var(--border-soft);">
+                        <div style="padding:0.65rem 0; border-bottom:1px solid var(--pub-border);">
                             <div class="row-wrap" style="margin-bottom:0.2rem;">
                                 <span class="badge badge-accent">@ws.StartLocal.ToString("ddd, dd.MM. · HH:mm") Uhr</span>
                                 @foreach (var b in ws.Badges.Take(3))
@@ -56,7 +126,7 @@
                                 }
                             </div>
                             <strong>@ws.Title</strong>
-                            <div style="font-size:0.86rem; color:var(--text-muted);">
+                            <div style="font-size:0.86rem; color:var(--pub-muted);">
                                 @ws.Location
                                 @if (!string.IsNullOrWhiteSpace(ws.PastorName)) { <span> · @ws.PastorName</span> }
                                 @if (!string.IsNullOrWhiteSpace(ws.MusicName)) { <span> · 🎶 @ws.MusicName</span> }
@@ -73,13 +143,13 @@
                 <div class="stack-sm">
                     @foreach (var ev in _publicEvents)
                     {
-                        <div style="padding:0.65rem 0; border-bottom:1px solid var(--border-soft);">
+                        <div style="padding:0.65rem 0; border-bottom:1px solid var(--pub-border);">
                             <div class="row-wrap" style="margin-bottom:0.2rem;">
                                 <span class="badge badge-primary">@ev.StartLocal.ToString("ddd, dd.MM. · HH:mm") Uhr</span>
                                 <span class="badge">@ev.CategoryLabel</span>
                             </div>
                             <strong>@ev.Title</strong>
-                            <div style="font-size:0.86rem; color:var(--text-muted);">@(ev.Location ?? "Marienkirche / Pfarrhaus")</div>
+                            <div style="font-size:0.86rem; color:var(--pub-muted);">@(ev.Location ?? "Marienkirche / Pfarrhaus")</div>
                         </div>
                     }
                 </div>
@@ -89,7 +159,7 @@
 
     @if (_news.Count > 0)
     {
-        <section class="pub-section" style="padding-top:0.5rem;">
+        <section class="pub-section" style="padding-top:0.25rem;">
             <div class="pub-section-head">
                 <h2 class="pub-serif-h2">Aktuelles aus Stötteritz</h2>
                 <p class="page-subtitle">Hinweise, Konzerteinladungen und Neuigkeiten aus unserer Gemeinde.</p>
@@ -100,7 +170,7 @@
                     <a href="/aktuelles/@item.Slug" class="card pub-teaser-card">
                         <span class="badge badge-gold" style="align-self:flex-start;">@item.PublishedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</span>
                         <h3 style="margin:0.35rem 0 0.25rem;">@item.Title</h3>
-                        <p style="margin:0; color:var(--text-muted); font-size:0.92rem;">@item.Summary</p>
+                        <p style="margin:0; color:var(--pub-muted); font-size:0.9rem;">@item.Summary</p>
                         <span class="pub-card-link">Weiterlesen →</span>
                     </a>
                 }
@@ -122,4 +192,23 @@
         _publicEvents = await CmsService.GetPublicOccurrencesAsync(concertsOnly: false, take: 4);
         _news = await CmsService.GetVisibleNewsAsync(take: 3);
     }
+
+    private static string GetPillarTone(string slug, int index) => slug switch
+    {
+        "gottesdienst-und-kirche" => "tone-blue",
+        "konzerte-und-musik" => "tone-amber",
+        "familie-kita-und-jugend" => "tone-emerald",
+        "begegnung-und-engagement" => "tone-rose",
+        "lebenswege-und-friedhof" => "tone-indigo",
+        "ueber-uns-und-unterstuetzen" => "tone-slate",
+        _ => (index % 6) switch
+        {
+            0 => "tone-blue",
+            1 => "tone-amber",
+            2 => "tone-emerald",
+            3 => "tone-rose",
+            4 => "tone-indigo",
+            _ => "tone-slate"
+        }
+    };
 }
