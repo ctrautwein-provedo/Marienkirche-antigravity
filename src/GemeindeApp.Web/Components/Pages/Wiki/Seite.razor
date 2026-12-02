@@ -7,6 +7,7 @@
 @inject UserContextService UserContextService
 @inject WikiService WikiService
 @inject ParishLiveNotifier Notifier
+@inject NavigationManager Navigation
 
 <PageTitle>@(_page?.Title ?? "Wiki-Seite") – Gemeindeportal</PageTitle>
 
@@ -18,9 +19,17 @@
         <a href="/wiki" class="btn btn-primary">Zur Wiki-Übersicht</a>
     </div>
 }
-else if (_page is null)
+else if (!_loaded)
 {
     <div class="card"><p>Seite wird geladen…</p></div>
+}
+else if (_page is null)
+{
+    <div class="card">
+        <h1>Wiki-Seite nicht gefunden</h1>
+        <p class="page-subtitle">Diese Wiki-Seite ist nicht vorhanden oder wurde gelöscht.</p>
+        <a href="/wiki" class="btn btn-primary">Zur Wiki-Übersicht</a>
+    </div>
 }
 else
 {
@@ -55,6 +64,12 @@ else
             <button type="button" class="btn btn-primary" @onclick="ToggleEditMode">
                 @(_editing ? "Bearbeitung schließen" : "✏️ Seite bearbeiten")
             </button>
+            @if (_user?.IsAdmin == true)
+            {
+                <button type="button" class="btn btn-danger" @onclick="() => _confirmDelete = true">
+                    🗑️ Löschen
+                </button>
+            }
         </div>
     </div>
 
@@ -223,6 +238,26 @@ else
     </div>
 }
 
+@if (_confirmDelete && _page is not null && _user?.IsAdmin == true)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card" style="max-width:520px;">
+            <div class="row-between" style="margin-bottom:0.85rem;">
+                <h2 style="margin:0;">Wiki-Seite löschen?</h2>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="() => _confirmDelete = false">✕</button>
+            </div>
+            <p style="margin-bottom:1.15rem;">
+                Möchten Sie die Wiki-Seite <strong>@_page.Title</strong> wirklich unwiderruflich löschen?
+                Alle gespeicherten Versionen im Verlauf sowie eine eventuell hinterlegte Mitbring-/Helferliste werden dabei ebenfalls entfernt.
+            </p>
+            <div class="row-wrap" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-outline" @onclick="() => _confirmDelete = false">Abbrechen</button>
+                <button type="button" class="btn btn-danger" @onclick="DeletePageAsync">Endgültig löschen</button>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     private static readonly MarkdownPipeline SafePipeline = new MarkdownPipelineBuilder()
         .DisableHtml()
@@ -235,8 +270,12 @@ else
     private CurrentUserContext? _user;
     private WikiPage? _page;
     private bool _accessDenied;
+    private bool _loaded;
     private bool _editing;
     private bool _showRevisions;
+    private bool _confirmDelete;
+    private bool _deleting;
+    private bool _disposed;
     private string? _toast;
     private string? _error;
 
@@ -268,7 +307,7 @@ else
 
     private async Task LoadPageAsync()
     {
-        if (_user is null) return;
+        if (_user is null || _disposed || _deleting) return;
         _accessDenied = false;
         try
         {
@@ -279,15 +318,30 @@ else
             _accessDenied = true;
             _page = null;
         }
+        finally
+        {
+            _loaded = true;
+        }
     }
 
     private void HandleTopicChanged(string topic)
     {
-        if (_page is null || topic != $"wiki:{_page.Id}") return;
+        if (_disposed || _deleting || _page is null || topic != $"wiki:{_page.Id}") return;
         _ = InvokeAsync(async () =>
         {
-            await LoadPageAsync();
-            StateHasChanged();
+            try
+            {
+                if (_disposed || _deleting) return;
+                await LoadPageAsync();
+                if (_disposed || _deleting) return;
+                StateHasChanged();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            catch (InvalidOperationException)
+            {
+            }
         });
     }
 
@@ -365,11 +419,40 @@ else
         await LoadPageAsync();
     }
 
+    private async Task DeletePageAsync()
+    {
+        if (_user is null || _page is null || _deleting) return;
+        _error = null;
+        _deleting = true;
+        Notifier.OnTopicChanged -= HandleTopicChanged;
+
+        try
+        {
+            var pageId = _page.Id;
+            var targetUrl = _page.IsKirchenvorstandOnly ? "/wiki?bereich=kirchenvorstand" : "/wiki";
+            await WikiService.DeletePageAsync(pageId, _user.IsAdmin);
+            _confirmDelete = false;
+            _page = null;
+            Navigation.NavigateTo(targetUrl);
+        }
+        catch (Exception ex)
+        {
+            _deleting = false;
+            if (!_disposed)
+            {
+                Notifier.OnTopicChanged += HandleTopicChanged;
+            }
+            _error = ex.Message;
+            _confirmDelete = false;
+        }
+    }
+
     private static string RenderSafeMarkdown(string? markdown) =>
         string.IsNullOrWhiteSpace(markdown) ? "<p><em>Noch kein Text hinterlegt.</em></p>" : Markdown.ToHtml(markdown, SafePipeline);
 
     public void Dispose()
     {
+        _disposed = true;
         Notifier.OnTopicChanged -= HandleTopicChanged;
     }
 }

@@ -319,6 +319,35 @@ public sealed partial class WikiService
         _notifier.NotifyWikiChanged(pageId);
     }
 
+    public async Task DeletePageAsync(int pageId, bool isAdmin, CancellationToken ct = default)
+    {
+        if (!isAdmin)
+        {
+            throw new UnauthorizedAccessException("Nur Administratoren dürfen Wiki-Seiten löschen.");
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var page = await db.WikiPages
+            .Include(p => p.Revisions)
+            .Include(p => p.BuffetItems)
+            .FirstOrDefaultAsync(p => p.Id == pageId, ct);
+        if (page is null) return;
+
+        if (page.Revisions.Count > 0)
+        {
+            db.WikiRevisions.RemoveRange(page.Revisions);
+        }
+
+        if (page.BuffetItems.Count > 0)
+        {
+            db.WikiBuffetItems.RemoveRange(page.BuffetItems);
+        }
+
+        db.WikiPages.Remove(page);
+        await db.SaveChangesAsync(ct);
+        _notifier.NotifyWikiChanged(pageId);
+    }
+
     private static async Task EnsureCanAccessPageAsync(
         ApplicationDbContext db,
         int? groupId,

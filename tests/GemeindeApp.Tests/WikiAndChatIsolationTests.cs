@@ -1,6 +1,7 @@
 using GemeindeApp.Core.Entities;
 using GemeindeApp.Infrastructure.Realtime;
 using GemeindeApp.Infrastructure.Services;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace GemeindeApp.Tests;
@@ -60,5 +61,49 @@ public class WikiAndChatIsolationTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             wikiSvc.ClaimBuffetItemAsync(item.Id, u2.Id, u2.DisplayName, null, isAdmin: false));
+    }
+
+    [Fact]
+    public async Task DeletePage_AllowsAdmin_AndBlocksNonAdmin()
+    {
+        using var factory = new TestDbFactory();
+        await using (var fkDb = factory.CreateDbContext())
+        {
+            await fkDb.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = ON;");
+        }
+
+        var notifier = new ParishLiveNotifier();
+        var author = await factory.CreateUserAsync("u-author", "author@test.de", "Autor");
+        var wikiSvc = new WikiService(factory, notifier);
+
+        var page = await wikiSvc.CreatePageAsync(
+            "Löschtest", "Allgemein", "Inhalt", null, enableBuffetList: true, "Liste", author.Id, isAdmin: false);
+        await wikiSvc.AddBuffetItemAsync(page.Id, "Kaffee", null, claimImmediately: false, author.Id, author.DisplayName, isAdmin: false);
+        await wikiSvc.UpdatePageAsync(page.Id, "Löschtest", "Allgemein", "Inhalt v2", true, "Liste", "Update", author.Id, isAdmin: false);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            wikiSvc.DeletePageAsync(page.Id, isAdmin: false));
+
+        var stillExists = await wikiSvc.GetPageBySlugAsync(page.Slug, author.Id, isAdmin: false);
+        Assert.NotNull(stillExists);
+
+        await wikiSvc.DeletePageAsync(page.Id, isAdmin: true);
+
+        var deleted = await wikiSvc.GetPageBySlugAsync(page.Slug, author.Id, isAdmin: true);
+        Assert.Null(deleted);
+    }
+
+    [Fact]
+    public void ParishLiveNotifier_IsolatesThrowingSubscriber_AndDeliversToHealthySubscribers()
+    {
+        var notifier = new ParishLiveNotifier();
+        var healthyTopic = "";
+
+        notifier.OnTopicChanged += _ => throw new ObjectDisposedException("DisposedComponent");
+        notifier.OnTopicChanged += topic => healthyTopic = topic;
+
+        notifier.NotifyWikiChanged(42);
+
+        Assert.Equal("wiki:42", healthyTopic);
     }
 }

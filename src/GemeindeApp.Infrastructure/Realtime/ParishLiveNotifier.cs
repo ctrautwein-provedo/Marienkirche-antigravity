@@ -4,15 +4,34 @@ public sealed class ParishLiveNotifier
 {
     public event Action<string>? OnTopicChanged;
 
-    public void NotifyTopic(string topic) => OnTopicChanged?.Invoke(topic);
+    public void NotifyTopic(string topic)
+    {
+        var handlers = OnTopicChanged?.GetInvocationList();
+        if (handlers is null) return;
 
-    public void NotifyWikiChanged(int pageId) => OnTopicChanged?.Invoke($"wiki:{pageId}");
+        foreach (var handler in handlers)
+        {
+            if (handler is Action<string> action)
+            {
+                try
+                {
+                    action(topic);
+                }
+                catch
+                {
+                    // Isolate disposed/disconnected Blazor circuit listeners
+                }
+            }
+        }
+    }
 
-    public void NotifyChatMessage(int channelId) => OnTopicChanged?.Invoke($"chat:{channelId}");
+    public void NotifyWikiChanged(int pageId) => NotifyTopic($"wiki:{pageId}");
 
-    public void NotifyWorshipChanged() => OnTopicChanged?.Invoke("worship");
+    public void NotifyChatMessage(int channelId) => NotifyTopic($"chat:{channelId}");
 
-    public void NotifyGroupsChanged() => OnTopicChanged?.Invoke("groups");
+    public void NotifyWorshipChanged() => NotifyTopic("worship");
 
-    public void NotifyCouncilChanged() => OnTopicChanged?.Invoke("council");
+    public void NotifyGroupsChanged() => NotifyTopic("groups");
+
+    public void NotifyCouncilChanged() => NotifyTopic("council");
 }

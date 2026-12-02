@@ -151,7 +151,10 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddAuthorization();
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents(options =>
+    {
+        options.DetailedErrors = builder.Environment.IsDevelopment();
+    });
 
 builder.Services.AddSingleton<ParishLiveNotifier>();
 builder.Services.AddSingleton<OAuthProviderStatusService>();
