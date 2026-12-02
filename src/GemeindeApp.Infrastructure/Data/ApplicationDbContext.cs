@@ -25,6 +25,14 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<ChatChannel> ChatChannels => Set<ChatChannel>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<ChatReadReceipt> ChatReadReceipts => Set<ChatReadReceipt>();
+    public DbSet<CmsPage> CmsPages => Set<CmsPage>();
+    public DbSet<CmsBlock> CmsBlocks => Set<CmsBlock>();
+    public DbSet<CmsContactPerson> CmsContacts => Set<CmsContactPerson>();
+    public DbSet<CmsNewsItem> CmsNewsItems => Set<CmsNewsItem>();
+    public DbSet<CmsNewsletterIssue> CmsNewsletterIssues => Set<CmsNewsletterIssue>();
+    public DbSet<CmsNewsletterSubscriber> CmsNewsletterSubscribers => Set<CmsNewsletterSubscriber>();
+    public DbSet<CmsSermon> CmsSermons => Set<CmsSermon>();
+    public DbSet<CmsMediaAsset> CmsMediaAssets => Set<CmsMediaAsset>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -170,6 +178,51 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .WithMany()
                 .HasForeignKey(x => x.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CmsPage>(entity =>
+        {
+            entity.HasIndex(x => x.Slug).IsUnique();
+            entity.HasOne(x => x.ParentPage)
+                .WithMany(p => p.ChildPages)
+                .HasForeignKey(x => x.ParentPageId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.UpdatedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.UpdatedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<CmsBlock>(entity =>
+        {
+            entity.HasOne(x => x.CmsPage)
+                .WithMany(p => p.Blocks)
+                .HasForeignKey(x => x.CmsPageId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CmsNewsItem>(entity =>
+        {
+            entity.HasIndex(x => x.Slug).IsUnique();
+        });
+
+        builder.Entity<CmsNewsletterSubscriber>(entity =>
+        {
+            entity.HasIndex(x => x.Email).IsUnique();
+        });
+
+        builder.Entity<CmsSermon>(entity =>
+        {
+            entity.HasIndex(x => x.Slug).IsUnique();
+        });
+
+        builder.Entity<CmsMediaAsset>(entity =>
+        {
+            entity.HasIndex(x => x.FileName).IsUnique();
+            entity.HasOne(x => x.UploadedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.UploadedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

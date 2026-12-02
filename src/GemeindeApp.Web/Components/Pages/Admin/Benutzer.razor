@@ -40,6 +40,7 @@
                 <select class="form-control" @bind="_inviteRole">
                     <option value="@AppRoles.Benutzer">Benutzer</option>
                     <option value="@AppRoles.GottesdienstPlaner">Gottesdienst-Planer</option>
+                    <option value="@AppRoles.Redakteur">Redakteur (Webseite / CMS)</option>
                     <option value="@AppRoles.Admin">Admin</option>
                 </select>
             </div>
@@ -104,6 +105,9 @@
                             <div class="row-wrap">
                                 <button type="button" class="btn btn-outline btn-sm" @onclick="() => ToggleRoleAsync(row.User, AppRoles.GottesdienstPlaner)">
                                     @(row.Roles.Contains(AppRoles.GottesdienstPlaner) ? "− GD-Planer" : "+ GD-Planer")
+                                </button>
+                                <button type="button" class="btn btn-outline btn-sm" @onclick="() => ToggleRoleAsync(row.User, AppRoles.Redakteur)">
+                                    @(row.Roles.Contains(AppRoles.Redakteur) ? "− Redakteur" : "+ Redakteur")
                                 </button>
                                 <button type="button" class="btn btn-outline btn-sm" @onclick="() => ToggleRoleAsync(row.User, AppRoles.Admin)">
                                     @(row.Roles.Contains(AppRoles.Admin) ? "− Admin" : "+ Admin")

@@ -7,7 +7,7 @@
 @inject IConfiguration Configuration
 
 <header class="mobile-header">
-    <a href="/" class="mobile-brand">
+    <a href="/portal" class="mobile-brand">
         <span class="brand-emblem" style="width:34px; height:34px; font-size:1.1rem;">✝</span>
         <span class="mobile-brand-text">@(Configuration["Parish:Name"] ?? "Kirchgemeinde")</span>
     </a>
@@ -84,7 +84,7 @@
 }
 
 <nav class="mobile-bottom-nav" aria-label="Schnellnavigation">
-    <NavLink class="mobile-bottom-link" href="/" Match="NavLinkMatch.All">
+    <NavLink class="mobile-bottom-link" href="/portal" Match="NavLinkMatch.All">
         <span class="mobile-bottom-icon">🏠</span>
         <span>Start</span>
     </NavLink>
@@ -145,9 +145,16 @@
 
     private RenderFragment RenderLinks(bool closeOnClick) => __builder =>
     {
+        <nav class="nav-list" style="margin-bottom:0.35rem;">
+            <a class="nav-link" href="/" style="background:var(--bg-warm-tint);" @onclick="() => CloseIfMobile(closeOnClick)">
+                <span class="nav-link-left">🌐 <span>Öffentliche Webseite</span></span>
+                <span style="font-size:0.8rem; color:var(--text-muted);">↗</span>
+            </a>
+        </nav>
+
         <div class="nav-section-label">Gemeindeleben</div>
         <nav class="nav-list">
-            <NavLink class="nav-link" href="/" Match="NavLinkMatch.All" @onclick="() => CloseIfMobile(closeOnClick)">
+            <NavLink class="nav-link" href="/portal" Match="NavLinkMatch.All" @onclick="() => CloseIfMobile(closeOnClick)">
                 <span class="nav-link-left">🏠 <span>Mein Gemeindeleben</span></span>
             </NavLink>
             <NavLink class="nav-link" href="/gottesdienste" @onclick="() => CloseIfMobile(closeOnClick)">
@@ -177,6 +184,25 @@
                 <span class="nav-link-left">👥 <span>Mitglieder</span></span>
             </NavLink>
         </nav>
+
+        @if (_user?.CanEditCms == true)
+        {
+            <div class="nav-section-label">Webseite (CMS)</div>
+            <nav class="nav-list">
+                <NavLink class="nav-link" href="/cms/seiten" @onclick="() => CloseIfMobile(closeOnClick)">
+                    <span class="nav-link-left">🧩 <span>Seiten &amp; Bausteine</span></span>
+                </NavLink>
+                <NavLink class="nav-link" href="/cms/aktuelles" @onclick="() => CloseIfMobile(closeOnClick)">
+                    <span class="nav-link-left">📰 <span>Aktuelles &amp; News</span></span>
+                </NavLink>
+                <NavLink class="nav-link" href="/cms/publikationen" @onclick="() => CloseIfMobile(closeOnClick)">
+                    <span class="nav-link-left">📖 <span>Predigten &amp; Brief</span></span>
+                </NavLink>
+                <NavLink class="nav-link" href="/cms/kontakte-medien" @onclick="() => CloseIfMobile(closeOnClick)">
+                    <span class="nav-link-left">📇 <span>Kontakte &amp; Medien</span></span>
+                </NavLink>
+            </nav>
+        }
 
         @if (_user?.IsAdmin == true)
         {

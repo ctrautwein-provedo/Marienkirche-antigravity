@@ -1,0 +1,94 @@
+@rendermode InteractiveServer
+@implements IDisposable
+@inject CmsService CmsService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UserContextService UserContextService
+@inject ParishLiveNotifier Notifier
+
+<header class="pub-header">
+    <div class="pub-header-inner">
+        <a href="/" class="pub-brand">
+            <span class="brand-emblem" style="width:38px; height:38px; font-size:1.15rem;">✝</span>
+            <span class="pub-brand-text">
+                <strong>Marienkirche</strong>
+                <small>Leipzig-Stötteritz</small>
+            </span>
+        </a>
+
+        <nav class="pub-nav" aria-label="Zielgruppen-Navigation">
+            @foreach (var item in _navPages)
+            {
+                <NavLink class="pub-nav-link" href="@($"/zielgruppe/{item.Slug}")">
+                    @item.NavTitle
+                </NavLink>
+            }
+        </nav>
+
+        <div class="pub-header-actions">
+            @if (_user is not null)
+            {
+                <a href="/portal" class="btn btn-primary btn-sm">Mein Gemeindeleben →</a>
+            }
+            else
+            {
+                <a href="/konto/login?returnUrl=%2Fportal" class="btn btn-primary btn-sm">Mitglieder-Login</a>
+            }
+            <button type="button"
+                    class="btn btn-outline btn-sm pub-menu-btn"
+                    aria-label="Menü öffnen"
+                    aria-expanded="@_mobileMenuOpen"
+                    @onclick="() => _mobileMenuOpen = !_mobileMenuOpen">
+                @(_mobileMenuOpen ? "✕" : "☰")
+            </button>
+        </div>
+    </div>
+
+    @if (_mobileMenuOpen)
+    {
+        <div class="pub-mobile-nav">
+            @foreach (var item in _navPages)
+            {
+                <NavLink class="nav-link" href="@($"/zielgruppe/{item.Slug}")" @onclick="() => _mobileMenuOpen = false">
+                    <span class="nav-link-left">@item.IconEmoji <span>@item.NavTitle</span></span>
+                </NavLink>
+            }
+            <div style="border-top:1px solid var(--border-soft); margin:0.5rem 0; padding-top:0.5rem;" class="stack-sm">
+                <a class="nav-link" href="/aktuelles" @onclick="() => _mobileMenuOpen = false">📰 Aktuelles</a>
+                <a class="nav-link" href="/gemeindebrief" @onclick="() => _mobileMenuOpen = false">✉️ Digitaler Gemeindebrief</a>
+                <a class="nav-link" href="/predigten" @onclick="() => _mobileMenuOpen = false">📖 Predigten &amp; Impulse</a>
+                @if (_user?.CanEditCms == true)
+                {
+                    <a class="nav-link" href="/cms/seiten" @onclick="() => _mobileMenuOpen = false">🧩 Webseite bearbeiten (CMS)</a>
+                }
+            </div>
+        </div>
+    }
+</header>
+
+@code {
+    private IReadOnlyList<CmsPage> _navPages = [];
+    private CurrentUserContext? _user;
+    private bool _mobileMenuOpen;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Notifier.OnTopicChanged += HandleTopicChanged;
+        _navPages = await CmsService.GetMainNavPagesAsync();
+        _user = await UserContextService.ResolveAsync(AuthStateProvider);
+    }
+
+    private void HandleTopicChanged(string topic)
+    {
+        if (topic != "cms") return;
+        _ = InvokeAsync(async () =>
+        {
+            _navPages = await CmsService.GetMainNavPagesAsync();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        Notifier.OnTopicChanged -= HandleTopicChanged;
+    }
+}

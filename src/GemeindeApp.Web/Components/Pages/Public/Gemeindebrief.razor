@@ -1,0 +1,137 @@
+@page "/gemeindebrief"
+@page "/gemeindebrief/bestaetigen"
+@layout PublicLayout
+@rendermode InteractiveServer
+@inject CmsService CmsService
+@inject NavigationManager Navigation
+
+<PageTitle>Digitaler Gemeindebrief – Marienkirche Leipzig-Stötteritz</PageTitle>
+
+<section class="pub-hero pub-hero-compact">
+    <div class="pub-container">
+        <a href="/" style="font-size:0.9rem; font-weight:600;">← Startseite</a>
+        <h1 class="pub-serif-h1">✉️ Digitaler Gemeindebrief</h1>
+        <p class="pub-hero-lead">Alle aktuellen Ausgaben der Marienkirchgemeinde Leipzig-Stötteritz zum Herunterladen – oder kostenlos als E-Mail-Abo.</p>
+    </div>
+</section>
+
+<div class="pub-container" style="padding-top:1.75rem;">
+    @if (!string.IsNullOrWhiteSpace(Token))
+    {
+        <div class="alert @(_confirmed ? "alert-success" : "alert-error")" style="margin-bottom:1.5rem;">
+            @if (_confirmed)
+            {
+                <strong>Vielen Dank!</strong>
+                <span> Ihr Gemeindebrief-Abo ist jetzt bestätigt und aktiv.</span>
+            }
+            else
+            {
+                <span>Dieser Bestätigungslink ist leider ungültig oder abgelaufen.</span>
+            }
+        </div>
+    }
+
+    <div class="grid-2" style="align-items:start;">
+        <div class="stack-md">
+            <h2 class="pub-serif-h2">Ausgaben als PDF</h2>
+            @foreach (var issue in _issues)
+            {
+                <div class="card stack-sm">
+                    <div class="row-between">
+                        <span class="badge badge-primary">@issue.IssueLabel</span>
+                        <span style="font-size:0.84rem; color:var(--text-muted);">@issue.PublishedDate.ToString("dd.MM.yyyy")</span>
+                    </div>
+                    <h3 style="margin:0;">@issue.Title</h3>
+                    @if (!string.IsNullOrWhiteSpace(issue.Summary))
+                    {
+                        <p style="margin:0; color:var(--text-muted); font-size:0.93rem;">@issue.Summary</p>
+                    }
+                    <div>
+                        <a href="@issue.PdfUrl" target="_blank" class="btn btn-outline btn-sm">📄 PDF öffnen / herunterladen</a>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="card-warm stack-md">
+            <h2 class="pub-serif-h2" style="margin:0;">Per E-Mail abonnieren</h2>
+            <p style="margin:0; color:var(--text-muted); font-size:0.94rem;">
+                Erhalten Sie jede neue Ausgabe direkt ins Postfach (mit Double-Opt-In per E-Mail).
+            </p>
+
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <div class="alert alert-error" style="margin:0;">@_error</div>
+            }
+
+            @if (_subscribed)
+            {
+                <div class="alert alert-success" style="margin:0;">
+                    <strong>Bitte Postfach prüfen!</strong> Wir haben eine Bestätigungs-E-Mail an <strong>@_email</strong> gesendet.
+                </div>
+                @if (!string.IsNullOrEmpty(_localConfirmUrl))
+                {
+                    <div class="alert alert-info" style="margin:0;">
+                        <strong>Lokaler Testmodus:</strong><br />
+                        <a href="@_localConfirmUrl" class="btn btn-primary btn-sm" style="margin-top:0.4rem;">Abo jetzt direkt bestätigen</a>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="form-group" style="margin:0;">
+                    <label class="form-label" for="nl-email">Ihre E-Mail-Adresse</label>
+                    <input id="nl-email" type="email" class="form-control" @bind="_email" placeholder="name@beispiel.de" />
+                </div>
+                <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="SubscribeAsync">
+                    @(_busy ? "Wird eingetragen…" : "Gemeindebrief abonnieren")
+                </button>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? Token { get; set; }
+
+    private IReadOnlyList<CmsNewsletterIssue> _issues = [];
+    private bool _confirmed;
+    private string _email = "";
+    private bool _busy;
+    private bool _subscribed;
+    private string? _error;
+    private string? _localConfirmUrl;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _issues = await CmsService.GetPublishedNewsletterIssuesAsync();
+        if (!string.IsNullOrWhiteSpace(Token))
+        {
+            _confirmed = await CmsService.ConfirmNewsletterSubscriptionAsync(Token);
+        }
+    }
+
+    private async Task SubscribeAsync()
+    {
+        _error = null;
+        _busy = true;
+        try
+        {
+            var (_, email) = await CmsService.SubscribeNewsletterAsync(_email, Navigation.BaseUri);
+            if (!email.DeliveredViaSmtp && !string.IsNullOrWhiteSpace(email.ActionUrl))
+            {
+                _localConfirmUrl = email.ActionUrl;
+            }
+            _subscribed = true;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

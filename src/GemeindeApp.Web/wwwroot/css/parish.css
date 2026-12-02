@@ -1048,3 +1048,323 @@ table.parish-table th {
         line-height: 1.25;
     }
 }
+
+/* =========================================================================
+   Public Warm-Editorial Website (.pub-*)
+   ========================================================================= */
+.pub-shell {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-canvas);
+}
+
+.pub-container {
+    width: 100%;
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 0 1.5rem;
+}
+
+.pub-header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: rgba(250, 247, 242, 0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border-soft);
+}
+
+.pub-header-inner {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 0.7rem 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.pub-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    color: inherit;
+    text-decoration: none;
+    flex-shrink: 0;
+}
+
+.pub-brand:hover {
+    text-decoration: none;
+}
+
+.pub-brand-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+}
+
+.pub-brand-text small {
+    color: var(--text-muted);
+    font-size: 0.76rem;
+}
+
+.pub-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.pub-nav-link {
+    padding: 0.42rem 0.68rem;
+    border-radius: var(--radius-sm);
+    color: var(--text-main);
+    font-size: 0.89rem;
+    font-weight: 550;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.pub-nav-link:hover {
+    background: var(--bg-subtle);
+    text-decoration: none;
+}
+
+.pub-nav-link.active {
+    background: var(--brand-primary-soft);
+    color: var(--brand-primary);
+    font-weight: 650;
+}
+
+.pub-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+}
+
+.pub-menu-btn {
+    display: none;
+}
+
+.pub-mobile-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.85rem 1.25rem 1.25rem;
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-md);
+}
+
+.pub-main {
+    flex: 1;
+}
+
+.pub-hero {
+    background: radial-gradient(circle at top right, #EFE6D3 0%, #FAF7F2 62%);
+    border-bottom: 1px solid var(--border-soft);
+    padding: 3.25rem 0 2.75rem;
+}
+
+.pub-hero-compact {
+    padding: 2.3rem 0 2rem;
+}
+
+.pub-serif-h1 {
+    font-family: var(--font-serif);
+    font-size: clamp(1.85rem, 3.6vw, 2.75rem);
+    line-height: 1.18;
+    margin: 0.5rem 0 0.75rem;
+    color: var(--text-main);
+}
+
+.pub-serif-h2 {
+    font-family: var(--font-serif);
+    font-size: clamp(1.35rem, 2.4vw, 1.8rem);
+    line-height: 1.25;
+    margin: 0 0 0.35rem;
+}
+
+.pub-hero-lead {
+    font-size: 1.08rem;
+    color: var(--text-muted);
+    max-width: 66ch;
+    margin: 0 0 1.35rem;
+}
+
+.pub-section {
+    padding: 2.1rem 0;
+}
+
+.pub-section-head {
+    margin-bottom: 1.1rem;
+}
+
+.audience-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.15rem;
+}
+
+.audience-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-md);
+    padding: 1.25rem 1.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    color: inherit;
+    text-decoration: none;
+    box-shadow: var(--shadow-sm);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.audience-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+    border-color: var(--brand-primary);
+    text-decoration: none;
+}
+
+.audience-icon {
+    font-size: 1.6rem;
+    line-height: 1;
+}
+
+.audience-question {
+    font-style: italic;
+    font-size: 0.88rem;
+    color: var(--brand-accent);
+    font-weight: 550;
+}
+
+.pub-teaser-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    text-decoration: none;
+    color: inherit;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.pub-teaser-card:hover {
+    border-color: var(--brand-primary);
+    transform: translateY(-2px);
+    text-decoration: none;
+}
+
+.pub-card-link {
+    margin-top: auto;
+    padding-top: 0.55rem;
+    font-weight: 650;
+    font-size: 0.9rem;
+    color: var(--brand-primary);
+}
+
+.pub-block-img {
+    width: 100%;
+    max-height: 360px;
+    object-fit: cover;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-soft);
+}
+
+.faq-item {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-sm);
+    padding: 0.85rem 1.1rem;
+}
+
+.faq-item summary {
+    cursor: pointer;
+    font-weight: 650;
+    color: var(--text-main);
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.faq-item summary::after {
+    content: "+";
+    font-size: 1.25rem;
+    color: var(--brand-primary);
+    font-weight: 700;
+}
+
+.faq-item[open] summary::after {
+    content: "−";
+}
+
+.faq-answer {
+    margin-top: 0.65rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--border-soft);
+    color: var(--text-muted);
+    font-size: 0.95rem;
+}
+
+.pub-callout {
+    background: linear-gradient(135deg, var(--brand-primary-soft) 0%, #F7F1E6 100%);
+    border: 1px solid #C6DDD3;
+    border-radius: var(--radius-md);
+    padding: 1.35rem 1.5rem;
+}
+
+.pub-footer {
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border-soft);
+    padding: 2.25rem 0;
+    margin-top: 2rem;
+}
+
+.pub-footer-grid {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr 1fr;
+    gap: 1.5rem;
+}
+
+.cms-editor-bar {
+    background: var(--brand-gold-soft);
+    border-bottom: 1px solid #E7D09B;
+    padding: 0.5rem 0;
+    font-size: 0.88rem;
+}
+
+@media (max-width: 1120px) {
+    .pub-nav {
+        display: none;
+    }
+    .pub-menu-btn {
+        display: inline-flex;
+    }
+}
+
+@media (max-width: 960px) {
+    .audience-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .pub-footer-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 680px) {
+    .pub-container, .pub-header-inner {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+    .pub-hero {
+        padding: 2rem 0 1.75rem;
+    }
+    .audience-grid, .pub-footer-grid {
+        grid-template-columns: 1fr;
+    }
+}

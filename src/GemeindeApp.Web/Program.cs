@@ -163,10 +163,11 @@ builder.Services.AddScoped<WorshipServiceManager>();
 builder.Services.AddScoped<CalendarQueryService>();
 builder.Services.AddScoped<WikiService>();
 builder.Services.AddScoped<ChatService>();
+builder.Services.AddScoped<CmsService>();
 
 var app = builder.Build();
 
-await DbSeeder.SeedAsync(app.Services);
+await DbSeeder.SeedAsync(app.Services, app.Environment.ContentRootPath);
 
 app.UseForwardedHeaders();
 
@@ -181,6 +182,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 
+app.MapStaticAssets();
 app.MapAuthAndCalendarEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

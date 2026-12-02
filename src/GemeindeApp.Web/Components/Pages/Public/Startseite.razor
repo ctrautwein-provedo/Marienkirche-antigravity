@@ -1,0 +1,158 @@
+@page "/"
+@layout PublicLayout
+@inject CmsService CmsService
+
+<PageTitle>Ev.-Luth. Marienkirchgemeinde Leipzig-Stötteritz</PageTitle>
+
+<section class="pub-hero">
+    <div class="pub-container">
+        <span class="badge badge-primary">Ev.-Luth. Marienkirchgemeinde Leipzig-Stötteritz</span>
+        <h1 class="pub-serif-h1">Willkommen in unserer offenen Kirche mitten in Stötteritz</h1>
+        <p class="pub-hero-lead">
+            Ob Sie sonntags zur Ruhe kommen möchten, ein Konzert besuchen, Begleitung bei Taufe, Trauung oder Abschied suchen oder Anschluss im Stadtteil finden wollen – hier kommen Sie direkt zum passenden Angebot.
+        </p>
+        <div class="row-wrap">
+            <a href="/zielgruppe/gottesdienst-und-kirche" class="btn btn-primary">⛪ Nächste Gottesdienste</a>
+            <a href="/zielgruppe/konzerte-und-musik" class="btn btn-outline">🎶 Konzerte &amp; Chöre</a>
+            <a href="/gemeindebrief" class="btn btn-outline">✉️ Gemeindebrief</a>
+        </div>
+    </div>
+</section>
+
+<div class="pub-container">
+    <section class="pub-section">
+        <div class="pub-section-head">
+            <h2 class="pub-serif-h2">Was führt Sie heute zu uns?</h2>
+            <p class="page-subtitle">Wählen Sie direkt Ihren Lebensbereich – statt langer Menüsuche.</p>
+        </div>
+
+        <div class="audience-grid">
+            @foreach (var pillar in _pillars)
+            {
+                <a href="/zielgruppe/@pillar.Slug" class="audience-card">
+                    <div class="audience-icon">@pillar.IconEmoji</div>
+                    @if (!string.IsNullOrWhiteSpace(pillar.AudienceQuestion))
+                    {
+                        <div class="audience-question">@pillar.AudienceQuestion</div>
+                    }
+                    <h3 style="margin:0;">@pillar.NavTitle</h3>
+                    <p style="margin:0; font-size:0.9rem; color:var(--text-muted);">@pillar.Subtitle</p>
+                    <span class="pub-card-link">Öffnen →</span>
+                </a>
+            }
+        </div>
+    </section>
+
+    <section class="pub-section" style="padding-top:0.5rem;">
+        <div class="grid-2">
+            <div class="card stack-md">
+                <div class="row-between">
+                    <h2 class="pub-serif-h2" style="margin:0;">⛪ Nächste Gottesdienste</h2>
+                    <a href="/zielgruppe/gottesdienst-und-kirche" style="font-size:0.88rem; font-weight:600;">Alle ansehen →</a>
+                </div>
+                <div class="stack-sm">
+                    @foreach (var ws in _worshipPreview)
+                    {
+                        <div style="padding:0.65rem 0; border-bottom:1px solid var(--border-soft);">
+                            <div class="row-wrap" style="margin-bottom:0.2rem;">
+                                <span class="badge badge-accent">@ws.StartLocal.ToString("ddd, dd.MM. · HH:mm") Uhr</span>
+                                @foreach (var b in ws.Badges.Take(3))
+                                {
+                                    <span class="badge badge-primary">@b</span>
+                                }
+                            </div>
+                            <strong>@ws.Title</strong>
+                            <div style="font-size:0.86rem; color:var(--text-muted);">
+                                @ws.Location
+                                @if (!string.IsNullOrWhiteSpace(ws.PastorName)) { <span> · @ws.PastorName</span> }
+                                @if (!string.IsNullOrWhiteSpace(ws.MusicName)) { <span> · 🎶 @ws.MusicName</span> }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="card stack-md">
+                <div class="row-between">
+                    <h2 class="pub-serif-h2" style="margin:0;">📅 Konzerte &amp; offene Termine</h2>
+                    <a href="/zielgruppe/konzerte-und-musik" style="font-size:0.88rem; font-weight:600;">Musikprogramm →</a>
+                </div>
+                <div class="stack-sm">
+                    @foreach (var ev in _publicEvents)
+                    {
+                        <div style="padding:0.65rem 0; border-bottom:1px solid var(--border-soft);">
+                            <div class="row-wrap" style="margin-bottom:0.2rem;">
+                                <span class="badge badge-primary">@ev.StartLocal.ToString("ddd, dd.MM. · HH:mm") Uhr</span>
+                                <span class="badge">@ev.CategoryLabel</span>
+                            </div>
+                            <strong>@ev.Title</strong>
+                            <div style="font-size:0.86rem; color:var(--text-muted);">@(ev.Location ?? "Marienkirche / Pfarrhaus")</div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </section>
+
+    @if (_news.Count > 0)
+    {
+        <section class="pub-section" style="padding-top:0.5rem;">
+            <div class="row-between pub-section-head">
+                <div>
+                    <h2 class="pub-serif-h2">Aktuelles aus Stötteritz</h2>
+                    <p class="page-subtitle">Hinweise, Konzerteinladungen und Neuigkeiten aus unserer Gemeinde.</p>
+                </div>
+                <a href="/aktuelles" class="btn btn-outline btn-sm">Alle Meldungen →</a>
+            </div>
+            <div class="grid-3">
+                @foreach (var item in _news)
+                {
+                    <a href="/aktuelles/@item.Slug" class="card pub-teaser-card">
+                        <span class="badge badge-gold" style="align-self:flex-start;">@item.PublishedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</span>
+                        <h3 style="margin:0.35rem 0 0.25rem;">@item.Title</h3>
+                        <p style="margin:0; color:var(--text-muted); font-size:0.92rem;">@item.Summary</p>
+                        <span class="pub-card-link">Weiterlesen →</span>
+                    </a>
+                }
+            </div>
+        </section>
+    }
+
+    <section class="pub-section" style="padding-top:0.5rem;">
+        <div class="grid-3">
+            <a href="/predigten" class="card-warm pub-teaser-card">
+                <span class="badge badge-primary" style="align-self:flex-start;">📖 Predigt-Archiv</span>
+                <h3 style="margin:0.35rem 0 0.2rem;">Predigten &amp; Impulse</h3>
+                <p style="margin:0; color:var(--text-muted); font-size:0.92rem;">Worte aus unseren Gottesdiensten in Ruhe nachlesen oder anhören.</p>
+                <span class="pub-card-link">Zu den Predigten →</span>
+            </a>
+            <a href="/gemeindebrief" class="card-warm pub-teaser-card">
+                <span class="badge badge-gold" style="align-self:flex-start;">✉️ Gemeindebrief</span>
+                <h3 style="margin:0.35rem 0 0.2rem;">Digitaler Gemeindebrief</h3>
+                <p style="margin:0; color:var(--text-muted); font-size:0.92rem;">Aktuelle Ausgaben als PDF herunterladen oder bequem per E-Mail abonnieren.</p>
+                <span class="pub-card-link">Lesen &amp; Abonnieren →</span>
+            </a>
+            <a href="/portal" class="card-warm pub-teaser-card">
+                <span class="badge badge-accent" style="align-self:flex-start;">🤝 Mitmachen</span>
+                <h3 style="margin:0.35rem 0 0.2rem;">Internes Mitgliederportal</h3>
+                <p style="margin:0; color:var(--text-muted); font-size:0.92rem;">Für Gemeindeglieder: Gruppen-Chats, Dienste übernehmen, Wiki &amp; Buffet-Listen.</p>
+                <span class="pub-card-link">Zum Portal →</span>
+            </a>
+        </div>
+    </section>
+</div>
+
+@code {
+    private IReadOnlyList<CmsPage> _pillars = [];
+    private IReadOnlyList<PublicWorshipDto> _worshipPreview = [];
+    private IReadOnlyList<GemeindeApp.Core.Calendar.CalendarOccurrence> _publicEvents = [];
+    private IReadOnlyList<CmsNewsItem> _news = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _pillars = await CmsService.GetMainNavPagesAsync();
+        _worshipPreview = await CmsService.GetPublicWorshipPreviewAsync(3);
+        _publicEvents = await CmsService.GetPublicOccurrencesAsync(concertsOnly: false, take: 4);
+        _news = await CmsService.GetVisibleNewsAsync(take: 3);
+    }
+}

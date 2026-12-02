@@ -11,7 +11,8 @@ public sealed record CurrentUserContext(
     string Email,
     string DisplayName,
     bool IsAdmin,
-    bool CanPlanWorship);
+    bool CanPlanWorship,
+    bool CanEditCms);
 
 public sealed class UserContextService
 {
@@ -57,6 +58,7 @@ public sealed class UserContextService
 
         bool isAdmin;
         bool isPlaner;
+        bool isRedakteur;
 
         if (healedByEmail)
         {
@@ -69,11 +71,13 @@ public sealed class UserContextService
 
             isAdmin = roleNames.Contains(AppRoles.Admin);
             isPlaner = roleNames.Contains(AppRoles.GottesdienstPlaner);
+            isRedakteur = roleNames.Contains(AppRoles.Redakteur);
         }
         else
         {
             isAdmin = principal.IsInRole(AppRoles.Admin);
             isPlaner = principal.IsInRole(AppRoles.GottesdienstPlaner);
+            isRedakteur = principal.IsInRole(AppRoles.Redakteur);
         }
 
         return new CurrentUserContext(
@@ -81,6 +85,7 @@ public sealed class UserContextService
             Email: user.Email ?? principal.FindFirstValue(ClaimTypes.Email) ?? "",
             DisplayName: user.DisplayName is { Length: > 0 } dn ? dn : (principal.Identity?.Name ?? "Mitglied"),
             IsAdmin: isAdmin,
-            CanPlanWorship: isAdmin || isPlaner);
+            CanPlanWorship: isAdmin || isPlaner,
+            CanEditCms: isAdmin || isRedakteur);
     }
 }

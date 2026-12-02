@@ -8,7 +8,8 @@ COPY src/GemeindeApp.Web/GemeindeApp.Web.csproj src/GemeindeApp.Web/
 RUN dotnet restore src/GemeindeApp.Web/GemeindeApp.Web.csproj
 
 COPY src/ src/
-RUN dotnet publish src/GemeindeApp.Web/GemeindeApp.Web.csproj -c Release --no-restore -o /app/publish /p:UseAppHost=false
+RUN dotnet publish src/GemeindeApp.Web/GemeindeApp.Web.csproj -c Release -o /app/publish /p:UseAppHost=false
+RUN ls -la /app/publish/wwwroot/_framework/blazor.web*.js
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app

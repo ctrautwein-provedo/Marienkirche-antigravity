@@ -1,0 +1,744 @@
+@page "/cms/seiten"
+@page "/cms/seiten/{PageId:int}"
+@attribute [Authorize(Roles = "Admin,Redakteur")]
+@rendermode InteractiveServer
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UserContextService UserContextService
+@inject CmsService CmsService
+@inject NavigationManager Navigation
+
+<PageTitle>CMS: Seiten &amp; Bausteine – Gemeindeportal</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Webseite pflegen (Seiten &amp; Bausteine)</h1>
+        <p class="page-subtitle">Bearbeiten Sie die 6 Zielgruppen-Bereiche und legen Sie neue Unterseiten mit fertigen Design-Bausteinen an.</p>
+    </div>
+    <button type="button" class="btn btn-primary" @onclick="OpenNewSubpageModal">+ Neue Unterseite</button>
+</div>
+
+@if (!string.IsNullOrEmpty(_toast))
+{
+    <div class="alert alert-success">@_toast</div>
+}
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+
+<div class="grid-2" style="grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); align-items:start;">
+    <aside class="card stack-sm">
+        <h3 style="margin-bottom:0.35rem;">Seitenstruktur</h3>
+        @foreach (var p in _allPages.Where(x => x.ShowInMainNav))
+        {
+            var isSelected = _selectedPage?.Id == p.Id;
+            <button type="button"
+                    class="nav-link @(isSelected ? "active" : "")"
+                    style="border:none; background:@(isSelected ? "" : "transparent"); width:100%; text-align:left; font-family:inherit; cursor:pointer;"
+                    @onclick="() => SelectPageAsync(p.Id)">
+                <span>@p.IconEmoji @p.NavTitle</span>
+                <span class="badge @(p.IsPublished ? "badge-success" : "badge-gold")">@(p.IsPublished ? "Live" : "Entwurf")</span>
+            </button>
+
+            @foreach (var child in _allPages.Where(c => c.ParentPageId == p.Id))
+            {
+                var childSel = _selectedPage?.Id == child.Id;
+                <button type="button"
+                        class="nav-link @(childSel ? "active" : "")"
+                        style="border:none; background:@(childSel ? "" : "transparent"); width:100%; text-align:left; padding-left:1.75rem; font-size:0.9rem; font-family:inherit; cursor:pointer;"
+                        @onclick="() => SelectPageAsync(child.Id)">
+                    <span>↳ @child.NavTitle</span>
+                    <span class="badge @(child.IsPublished ? "badge-success" : "badge-gold")">@(child.IsPublished ? "Live" : "Entwurf")</span>
+                </button>
+            }
+        }
+
+        @if (_allPages.Any(x => !x.ShowInMainNav && !x.ParentPageId.HasValue))
+        {
+            <div class="nav-section-label">Weitere Seiten</div>
+            @foreach (var other in _allPages.Where(x => !x.ShowInMainNav && !x.ParentPageId.HasValue))
+            {
+                var otherSel = _selectedPage?.Id == other.Id;
+                <button type="button"
+                        class="nav-link @(otherSel ? "active" : "")"
+                        style="border:none; background:@(otherSel ? "" : "transparent"); width:100%; text-align:left; font-family:inherit; cursor:pointer;"
+                        @onclick="() => SelectPageAsync(other.Id)">
+                    <span>@other.IconEmoji @other.NavTitle</span>
+                </button>
+            }
+        }
+    </aside>
+
+    <section class="stack-md">
+        @if (_selectedPage is null)
+        {
+            <div class="card"><p style="margin:0; color:var(--text-muted);">Bitte links eine Seite auswählen.</p></div>
+        }
+        else
+        {
+            var previewUrl = _selectedPage.ShowInMainNav ? $"/zielgruppe/{_selectedPage.Slug}" : $"/seite/{_selectedPage.Slug}";
+            <div class="card stack-sm">
+                <div class="row-between">
+                    <h2 style="margin:0;">Kopfbereich (Hero): @_selectedPage.NavTitle</h2>
+                    <div class="row-wrap">
+                        <a href="@previewUrl" target="_blank" class="btn btn-outline btn-sm">👁 Vorschau öffnen ↗</a>
+                        @if (!_selectedPage.ShowInMainNav)
+                        {
+                            <button type="button" class="btn btn-danger btn-sm" @onclick="DeleteSelectedPageAsync">Seite löschen</button>
+                        }
+                    </div>
+                </div>
+
+                <div class="grid-3">
+                    <div class="form-group">
+                        <label class="form-label">Symbol (Emoji)</label>
+                        <input class="form-control" @bind="_pIcon" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Menü-Titel</label>
+                        <input class="form-control" @bind="_pNavTitle" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Reihenfolge</label>
+                        <input type="number" class="form-control" @bind="_pSort" />
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Seiten-Überschrift (H1)</label>
+                    <input class="form-control" @bind="_pTitle" />
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Einleitungstext</label>
+                    <textarea class="form-control" rows="2" @bind="_pSubtitle"></textarea>
+                </div>
+
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label">Kleines Label (Badge)</label>
+                        <input class="form-control" @bind="_pBadge" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Besucher-Frage auf Startseite</label>
+                        <input class="form-control" @bind="_pQuestion" />
+                    </div>
+                </div>
+
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label">Haupt-Button Text &amp; Link</label>
+                        <div class="responsive-input-row">
+                            <input class="form-control" @bind="_pCta1Text" placeholder="Button-Text" />
+                            <input class="form-control" @bind="_pCta1Url" placeholder="/seite/..." />
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Zweit-Button Text &amp; Link</label>
+                        <div class="responsive-input-row">
+                            <input class="form-control" @bind="_pCta2Text" placeholder="Button-Text" />
+                            <input class="form-control" @bind="_pCta2Url" placeholder="#..." />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row-between">
+                    <label class="checkbox-row">
+                        <input type="checkbox" @bind="_pPublished" />
+                        <span>Öffentlich sichtbar (veröffentlicht)</span>
+                    </label>
+                    <button type="button" class="btn btn-primary" @onclick="SavePageMetadataAsync">Kopfbereich speichern</button>
+                </div>
+            </div>
+
+            <div class="card stack-md">
+                <div class="row-between">
+                    <div>
+                        <h2 style="margin:0;">Inhalts-Bausteine (@_selectedPage.Blocks.Count)</h2>
+                        <div style="font-size:0.86rem; color:var(--text-muted);">Jeder Baustein passt sich automatisch an Handy, Tablet und Desktop an.</div>
+                    </div>
+                    <button type="button" class="btn btn-primary btn-sm" @onclick="OpenNewBlockModal">+ Baustein hinzufügen</button>
+                </div>
+
+                @if (_selectedPage.Blocks.Count == 0)
+                {
+                    <p style="margin:0; color:var(--text-muted);">Noch keine Bausteine auf dieser Seite.</p>
+                }
+                else
+                {
+                    <div class="stack-sm">
+                        @foreach (var block in _selectedPage.Blocks.OrderBy(b => b.SortOrder).ThenBy(b => b.Id))
+                        {
+                            <div class="row-between" style="padding:0.8rem; border:1px solid var(--border-soft); border-radius:var(--radius-sm); background:var(--bg-warm-tint);">
+                                <div style="min-width:0; flex:1;">
+                                    <div class="row-wrap" style="margin-bottom:0.2rem;">
+                                        <span class="badge badge-primary">@GetBlockTypeLabel(block.BlockType)</span>
+                                        @if (!block.IsVisible) { <span class="badge badge-gold">Ausgeblendet</span> }
+                                    </div>
+                                    <strong>@(string.IsNullOrWhiteSpace(block.Heading) ? "(Ohne Überschrift)" : block.Heading)</strong>
+                                    @if (!string.IsNullOrWhiteSpace(block.Subheading))
+                                    {
+                                        <div style="font-size:0.84rem; color:var(--text-muted);">@block.Subheading</div>
+                                    }
+                                </div>
+                                <div class="row-wrap">
+                                    <button type="button" class="btn btn-outline btn-sm" title="Nach oben" @onclick="() => MoveBlockAsync(block.Id, -1)">↑</button>
+                                    <button type="button" class="btn btn-outline btn-sm" title="Nach unten" @onclick="() => MoveBlockAsync(block.Id, 1)">↓</button>
+                                    <button type="button" class="btn btn-outline btn-sm" @onclick="() => OpenEditBlockModal(block)">Bearbeiten</button>
+                                    <button type="button" class="btn btn-danger btn-sm" @onclick="() => DeleteBlockAsync(block.Id)">✕</button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </section>
+</div>
+
+@if (_showNewPageModal)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card">
+            <div class="row-between" style="margin-bottom:1rem;">
+                <h2 style="margin:0;">Neue Unterseite anlegen</h2>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="() => _showNewPageModal = false">✕</button>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Gehört zu Zielgruppen-Bereich</label>
+                <select class="form-control" @bind="_newParentIdString">
+                    <option value="">– Eigenständige Seite –</option>
+                    @foreach (var p in _allPages.Where(x => x.ShowInMainNav))
+                    {
+                        <option value="@p.Id">@p.IconEmoji @p.NavTitle</option>
+                    }
+                </select>
+            </div>
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Kurzer Titel (Navigation)</label>
+                    <input class="form-control" @bind="_newPageNavTitle" placeholder="z. B. Jubelkonfirmation" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Emoji</label>
+                    <input class="form-control" @bind="_newPageIcon" />
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Große Überschrift</label>
+                <input class="form-control" @bind="_newPageTitle" placeholder="z. B. Goldene &amp; Silberne Konfirmation" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Kurzbeschreibung</label>
+                <textarea class="form-control" rows="2" @bind="_newPageSubtitle"></textarea>
+            </div>
+            <div class="row-wrap" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-outline" @onclick="() => _showNewPageModal = false">Abbrechen</button>
+                <button type="button" class="btn btn-primary" @onclick="CreateNewSubpageAsync">Seite erstellen</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_showBlockModal)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card" style="max-width:760px;">
+            <div class="row-between" style="margin-bottom:1rem;">
+                <h2 style="margin:0;">@(_editBlockId.HasValue ? "Baustein bearbeiten" : "Neuen Baustein hinzufügen")</h2>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="() => _showBlockModal = false">✕</button>
+            </div>
+
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Baustein-Typ</label>
+                    <select class="form-control" @bind="_bType">
+                        <option value="@CmsBlockType.RichTextAndImage">Text &amp; Bild (Markdown)</option>
+                        <option value="@CmsBlockType.TeaserCards">Themen-Kacheln (Verlinkungen)</option>
+                        <option value="@CmsBlockType.FaqAccordion">FAQ-Akkordeon (Frage &amp; Antwort)</option>
+                        <option value="@CmsBlockType.ContactCards">Ansprechpartner-Karten</option>
+                        <option value="@CmsBlockType.LiveFeed">Live-Block (Gottesdienste / Konzerte / Gruppen)</option>
+                        <option value="@CmsBlockType.DonationBox">Spenden- &amp; Kirchgeld-Box</option>
+                        <option value="@CmsBlockType.DownloadsList">Download-Liste (PDFs)</option>
+                        <option value="@CmsBlockType.CalloutBanner">Hinweis-Banner mit Button</option>
+                    </select>
+                </div>
+                <div class="form-group" style="justify-content:flex-end;">
+                    <label class="checkbox-row">
+                        <input type="checkbox" @bind="_bVisible" />
+                        <span>Baustein sichtbar</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Überschrift</label>
+                    <input class="form-control" @bind="_bHeading" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Untertitel (optional)</label>
+                    <input class="form-control" @bind="_bSubheading" />
+                </div>
+            </div>
+
+            @switch (_bType)
+            {
+                case CmsBlockType.RichTextAndImage:
+                    <div class="form-group">
+                        <label class="form-label">Text (Markdown)</label>
+                        <textarea class="form-control" rows="7" @bind="_bMarkdown"></textarea>
+                    </div>
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label class="form-label">Bild-URL (optional, z. B. /medien/...)</label>
+                            <input class="form-control" @bind="_bImageUrl" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Bildposition</label>
+                            <select class="form-control" @bind="_bImagePos">
+                                <option value="right">Rechts neben Text</option>
+                                <option value="left">Links neben Text</option>
+                            </select>
+                        </div>
+                    </div>
+                    break;
+
+                case CmsBlockType.LiveFeed:
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label class="form-label">Welche Live-Daten anzeigen?</label>
+                            <select class="form-control" @bind="_bFeedKind">
+                                <option value="@CmsLiveFeedKind.UpcomingWorship">Kommende Gottesdienste</option>
+                                <option value="@CmsLiveFeedKind.UpcomingConcerts">Kommende Konzerte</option>
+                                <option value="@CmsLiveFeedKind.PublicEvents">Alle öffentlichen Termine</option>
+                                <option value="@CmsLiveFeedKind.GroupsMusic">Musikgruppen &amp; Chöre</option>
+                                <option value="@CmsLiveFeedKind.GroupsYouth">Kinder- &amp; Jugendgruppen</option>
+                                <option value="@CmsLiveFeedKind.GroupsCommunityAndCare">Gemeinschaft, Senioren &amp; Ausschüsse</option>
+                                <option value="@CmsLiveFeedKind.LatestNews">Aktuelle Meldungen</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Maximale Anzahl Einträge</label>
+                            <input type="number" class="form-control" min="1" max="20" @bind="_bFeedMax" />
+                        </div>
+                    </div>
+                    break;
+
+                case CmsBlockType.FaqAccordion:
+                    <div class="row-between" style="margin-bottom:0.5rem;">
+                        <strong>Fragen &amp; Antworten</strong>
+                        <button type="button" class="btn btn-outline btn-sm" @onclick="() => _bFaqs.Add(new FaqDraft())">+ Frage</button>
+                    </div>
+                    <div class="stack-sm" style="margin-bottom:1rem;">
+                        @foreach (var faq in _bFaqs)
+                        {
+                            <div style="border:1px solid var(--border-soft); border-radius:var(--radius-sm); padding:0.65rem; background:var(--bg-warm-tint);" class="stack-sm">
+                                <input class="form-control" @bind="faq.Question" placeholder="Frage" />
+                                <textarea class="form-control" rows="2" @bind="faq.Answer" placeholder="Antwort"></textarea>
+                                <button type="button" class="btn btn-danger btn-sm" style="align-self:flex-end;" @onclick="() => _bFaqs.Remove(faq)">Entfernen</button>
+                            </div>
+                        }
+                    </div>
+                    break;
+
+                case CmsBlockType.TeaserCards:
+                    <div class="row-between" style="margin-bottom:0.5rem;">
+                        <strong>Themen-Kacheln</strong>
+                        <button type="button" class="btn btn-outline btn-sm" @onclick="() => _bTeasers.Add(new TeaserDraft())">+ Kachel</button>
+                    </div>
+                    <div class="stack-sm" style="margin-bottom:1rem;">
+                        @foreach (var card in _bTeasers)
+                        {
+                            <div style="border:1px solid var(--border-soft); border-radius:var(--radius-sm); padding:0.65rem; background:var(--bg-warm-tint);" class="stack-sm">
+                                <div class="grid-3">
+                                    <input class="form-control" @bind="card.Title" placeholder="Titel" />
+                                    <input class="form-control" @bind="card.Url" placeholder="/seite/..." />
+                                    <input class="form-control" @bind="card.Badge" placeholder="Label (optional)" />
+                                </div>
+                                <input class="form-control" @bind="card.Text" placeholder="Kurzbeschreibung" />
+                                <button type="button" class="btn btn-danger btn-sm" style="align-self:flex-end;" @onclick="() => _bTeasers.Remove(card)">Entfernen</button>
+                            </div>
+                        }
+                    </div>
+                    break;
+
+                case CmsBlockType.ContactCards:
+                    <div class="form-group">
+                        <label class="form-label">Bereichs-Filter (leer lassen für alle Kontakte)</label>
+                        <select class="form-control" @bind="_bContactDept">
+                            <option value="">Alle Kontakte anzeigen</option>
+                            <option value="Pfarramt">Pfarramt</option>
+                            <option value="Seelsorge">Seelsorge</option>
+                            <option value="Kirchenmusik">Kirchenmusik</option>
+                            <option value="Kita">Kita</option>
+                            <option value="Friedhof">Friedhof</option>
+                        </select>
+                    </div>
+                    break;
+
+                case CmsBlockType.DonationBox:
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label class="form-label">Empfänger</label>
+                            <input class="form-control" @bind="_bDonRecipient" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Verwendungszweck</label>
+                            <input class="form-control" @bind="_bDonPurpose" />
+                        </div>
+                    </div>
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label class="form-label">IBAN</label>
+                            <input class="form-control" @bind="_bDonIban" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">BIC</label>
+                            <input class="form-control" @bind="_bDonBic" />
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Hinweis</label>
+                        <input class="form-control" @bind="_bDonNote" />
+                    </div>
+                    break;
+
+                case CmsBlockType.DownloadsList:
+                    <div class="row-between" style="margin-bottom:0.5rem;">
+                        <strong>Dateien / PDFs</strong>
+                        <button type="button" class="btn btn-outline btn-sm" @onclick="() => _bDownloads.Add(new DownloadDraft())">+ Download</button>
+                    </div>
+                    <div class="stack-sm" style="margin-bottom:1rem;">
+                        @foreach (var dl in _bDownloads)
+                        {
+                            <div style="border:1px solid var(--border-soft); border-radius:var(--radius-sm); padding:0.65rem; background:var(--bg-warm-tint);" class="stack-sm">
+                                <div class="grid-2">
+                                    <input class="form-control" @bind="dl.Title" placeholder="Dokumenttitel" />
+                                    <input class="form-control" @bind="dl.Url" placeholder="/medien/datei.pdf" />
+                                </div>
+                                <input class="form-control" @bind="dl.Description" placeholder="Kurzbeschreibung" />
+                                <button type="button" class="btn btn-danger btn-sm" style="align-self:flex-end;" @onclick="() => _bDownloads.Remove(dl)">Entfernen</button>
+                            </div>
+                        }
+                    </div>
+                    break;
+
+                case CmsBlockType.CalloutBanner:
+                    <div class="form-group">
+                        <label class="form-label">Hinweistext</label>
+                        <input class="form-control" @bind="_bMarkdown" />
+                    </div>
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label class="form-label">Button-Text</label>
+                            <input class="form-control" @bind="_bCalloutText" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Button-Ziel (URL)</label>
+                            <input class="form-control" @bind="_bCalloutUrl" />
+                        </div>
+                    </div>
+                    break;
+            }
+
+            <div class="row-wrap" style="justify-content:flex-end; margin-top:1rem;">
+                <button type="button" class="btn btn-outline" @onclick="() => _showBlockModal = false">Abbrechen</button>
+                <button type="button" class="btn btn-primary" @onclick="SaveBlockAsync">Baustein speichern</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private sealed class FaqDraft { public string Question { get; set; } = ""; public string Answer { get; set; } = ""; }
+    private sealed class TeaserDraft { public string Title { get; set; } = ""; public string Text { get; set; } = ""; public string Url { get; set; } = "/"; public string Badge { get; set; } = ""; }
+    private sealed class DownloadDraft { public string Title { get; set; } = ""; public string Url { get; set; } = ""; public string Description { get; set; } = ""; }
+
+    [Parameter]
+    public int? PageId { get; set; }
+
+    private CurrentUserContext? _user;
+    private IReadOnlyList<CmsPage> _allPages = [];
+    private CmsPage? _selectedPage;
+    private string? _toast;
+    private string? _error;
+
+    private string _pIcon = "⛪";
+    private string _pNavTitle = "";
+    private string _pTitle = "";
+    private string _pSubtitle = "";
+    private string _pBadge = "";
+    private string _pQuestion = "";
+    private string _pCta1Text = "";
+    private string _pCta1Url = "";
+    private string _pCta2Text = "";
+    private string _pCta2Url = "";
+    private int _pSort;
+    private bool _pPublished = true;
+
+    private bool _showNewPageModal;
+    private string _newParentIdString = "";
+    private string _newPageNavTitle = "";
+    private string _newPageTitle = "";
+    private string _newPageSubtitle = "";
+    private string _newPageIcon = "📄";
+
+    private bool _showBlockModal;
+    private int? _editBlockId;
+    private CmsBlockType _bType = CmsBlockType.RichTextAndImage;
+    private string _bHeading = "";
+    private string _bSubheading = "";
+    private string _bMarkdown = "";
+    private string _bImageUrl = "";
+    private string _bImagePos = "right";
+    private bool _bVisible = true;
+    private CmsLiveFeedKind _bFeedKind = CmsLiveFeedKind.UpcomingWorship;
+    private int _bFeedMax = 5;
+    private string _bContactDept = "";
+    private string _bDonRecipient = "Ev.-Luth. Marienkirchgemeinde Leipzig-Stötteritz";
+    private string _bDonIban = "";
+    private string _bDonBic = "";
+    private string _bDonPurpose = "Spende";
+    private string _bDonNote = "";
+    private string _bCalloutText = "Mehr erfahren";
+    private string _bCalloutUrl = "/";
+    private List<FaqDraft> _bFaqs = [];
+    private List<TeaserDraft> _bTeasers = [];
+    private List<DownloadDraft> _bDownloads = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _user = await UserContextService.ResolveAsync(AuthStateProvider);
+        if (_user is null) return;
+        await LoadAllAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_user is not null && _allPages.Count > 0 && PageId.HasValue)
+        {
+            await SelectPageAsync(PageId.Value);
+        }
+    }
+
+    private async Task LoadAllAsync()
+    {
+        if (_user is null) return;
+        _allPages = await CmsService.GetAllPagesForEditorAsync(_user.CanEditCms);
+        var targetId = PageId ?? _selectedPage?.Id ?? _allPages.FirstOrDefault()?.Id;
+        if (targetId.HasValue)
+        {
+            await SelectPageAsync(targetId.Value);
+        }
+    }
+
+    private async Task SelectPageAsync(int id)
+    {
+        if (_user is null) return;
+        _selectedPage = await CmsService.GetPageByIdForEditorAsync(id, _user.CanEditCms);
+        if (_selectedPage is null) return;
+
+        _pIcon = _selectedPage.IconEmoji;
+        _pNavTitle = _selectedPage.NavTitle;
+        _pTitle = _selectedPage.Title;
+        _pSubtitle = _selectedPage.Subtitle ?? "";
+        _pBadge = _selectedPage.HeroBadge ?? "";
+        _pQuestion = _selectedPage.AudienceQuestion ?? "";
+        _pCta1Text = _selectedPage.PrimaryCtaText ?? "";
+        _pCta1Url = _selectedPage.PrimaryCtaUrl ?? "";
+        _pCta2Text = _selectedPage.SecondaryCtaText ?? "";
+        _pCta2Url = _selectedPage.SecondaryCtaUrl ?? "";
+        _pSort = _selectedPage.SortOrder;
+        _pPublished = _selectedPage.IsPublished;
+    }
+
+    private async Task SavePageMetadataAsync()
+    {
+        if (_user is null || _selectedPage is null) return;
+        _error = null;
+        try
+        {
+            await CmsService.SavePageAsync(
+                _selectedPage.Id, _pNavTitle, _pTitle, _pSubtitle, _pBadge, _selectedPage.HeroImageUrl,
+                _pQuestion, _pIcon, _pCta1Text, _pCta1Url, _pCta2Text, _pCta2Url,
+                _selectedPage.ParentPageId, _selectedPage.ShowInMainNav, _pSort, _pPublished,
+                _user.UserId, _user.CanEditCms);
+
+            _toast = "Kopfbereich gespeichert.";
+            await LoadAllAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void OpenNewSubpageModal()
+    {
+        _newPageNavTitle = "";
+        _newPageTitle = "";
+        _newPageSubtitle = "";
+        _newPageIcon = "📄";
+        _newParentIdString = _selectedPage?.ShowInMainNav == true ? _selectedPage.Id.ToString() : "";
+        _showNewPageModal = true;
+    }
+
+    private async Task CreateNewSubpageAsync()
+    {
+        if (_user is null || string.IsNullOrWhiteSpace(_newPageTitle)) return;
+        _error = null;
+        try
+        {
+            int? parentId = int.TryParse(_newParentIdString, out var pid) ? pid : null;
+            var created = await CmsService.SavePageAsync(
+                null, string.IsNullOrWhiteSpace(_newPageNavTitle) ? _newPageTitle : _newPageNavTitle,
+                _newPageTitle, _newPageSubtitle, null, null, null, _newPageIcon,
+                null, null, null, null, parentId, showInMainNav: false, sortOrder: 10, isPublished: true,
+                _user.UserId, _user.CanEditCms);
+
+            _showNewPageModal = false;
+            _toast = "Unterseite erstellt.";
+            PageId = created.Id;
+            await LoadAllAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task DeleteSelectedPageAsync()
+    {
+        if (_user is null || _selectedPage is null) return;
+        _error = null;
+        try
+        {
+            await CmsService.DeletePageAsync(_selectedPage.Id, _user.CanEditCms);
+            _selectedPage = null;
+            PageId = null;
+            _toast = "Unterseite gelöscht.";
+            await LoadAllAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void OpenNewBlockModal()
+    {
+        _editBlockId = null;
+        _bType = CmsBlockType.RichTextAndImage;
+        _bHeading = "";
+        _bSubheading = "";
+        _bMarkdown = "";
+        _bImageUrl = "";
+        _bImagePos = "right";
+        _bVisible = true;
+        _bFeedKind = CmsLiveFeedKind.UpcomingWorship;
+        _bFeedMax = 5;
+        _bContactDept = "";
+        _bFaqs = [new FaqDraft()];
+        _bTeasers = [new TeaserDraft()];
+        _bDownloads = [new DownloadDraft()];
+        _showBlockModal = true;
+    }
+
+    private void OpenEditBlockModal(CmsBlock b)
+    {
+        _editBlockId = b.Id;
+        _bType = b.BlockType;
+        _bHeading = b.Heading ?? "";
+        _bSubheading = b.Subheading ?? "";
+        _bMarkdown = b.MarkdownBody ?? "";
+        _bImageUrl = b.ImageUrl ?? "";
+        _bImagePos = b.ImagePosition;
+        _bVisible = b.IsVisible;
+
+        switch (b.BlockType)
+        {
+            case CmsBlockType.LiveFeed:
+                var feed = CmsPayloadSerializer.DeserializeOrDefault(b.PayloadJson, new LiveFeedPayloadDto(CmsLiveFeedKind.UpcomingWorship, 5));
+                _bFeedKind = feed.Kind;
+                _bFeedMax = feed.MaxItems;
+                break;
+            case CmsBlockType.FaqAccordion:
+                _bFaqs = CmsPayloadSerializer.DeserializeOrDefault<List<FaqItemDto>>(b.PayloadJson, [])
+                    .Select(x => new FaqDraft { Question = x.Question, Answer = x.Answer }).ToList();
+                break;
+            case CmsBlockType.TeaserCards:
+                _bTeasers = CmsPayloadSerializer.DeserializeOrDefault<List<TeaserCardDto>>(b.PayloadJson, [])
+                    .Select(x => new TeaserDraft { Title = x.Title, Text = x.Text, Url = x.Url, Badge = x.Badge ?? "" }).ToList();
+                break;
+            case CmsBlockType.ContactCards:
+                var cp = CmsPayloadSerializer.DeserializeOrDefault(b.PayloadJson, new ContactBlockPayloadDto(null));
+                _bContactDept = cp.DepartmentFilter ?? "";
+                break;
+            case CmsBlockType.DonationBox:
+                var don = CmsPayloadSerializer.DeserializeOrDefault(b.PayloadJson, new DonationPayloadDto("", "", null, "", null));
+                _bDonRecipient = don.Recipient;
+                _bDonIban = don.Iban;
+                _bDonBic = don.Bic ?? "";
+                _bDonPurpose = don.Purpose;
+                _bDonNote = don.Note ?? "";
+                break;
+            case CmsBlockType.DownloadsList:
+                _bDownloads = CmsPayloadSerializer.DeserializeOrDefault<List<DownloadItemDto>>(b.PayloadJson, [])
+                    .Select(x => new DownloadDraft { Title = x.Title, Url = x.Url, Description = x.Description ?? "" }).ToList();
+                break;
+            case CmsBlockType.CalloutBanner:
+                var co = CmsPayloadSerializer.DeserializeOrDefault(b.PayloadJson, new CalloutPayloadDto("Mehr erfahren", "/"));
+                _bCalloutText = co.ButtonText;
+                _bCalloutUrl = co.ButtonUrl;
+                break;
+        }
+
+        _showBlockModal = true;
+    }
+
+    private async Task SaveBlockAsync()
+    {
+        if (_user is null || _selectedPage is null) return;
+        _error = null;
+
+        var payloadJson = _bType switch
+        {
+            CmsBlockType.LiveFeed => CmsPayloadSerializer.Serialize(new LiveFeedPayloadDto(_bFeedKind, _bFeedMax)),
+            CmsBlockType.FaqAccordion => CmsPayloadSerializer.Serialize(_bFaqs.Where(f => !string.IsNullOrWhiteSpace(f.Question)).Select(f => new FaqItemDto(f.Question, f.Answer)).ToList()),
+            CmsBlockType.TeaserCards => CmsPayloadSerializer.Serialize(_bTeasers.Where(t => !string.IsNullOrWhiteSpace(t.Title)).Select(t => new TeaserCardDto(t.Title, t.Text, t.Url, string.IsNullOrWhiteSpace(t.Badge) ? null : t.Badge)).ToList()),
+            CmsBlockType.ContactCards => CmsPayloadSerializer.Serialize(new ContactBlockPayloadDto(string.IsNullOrWhiteSpace(_bContactDept) ? null : _bContactDept)),
+            CmsBlockType.DonationBox => CmsPayloadSerializer.Serialize(new DonationPayloadDto(_bDonRecipient, _bDonIban, _bDonBic, _bDonPurpose, _bDonNote)),
+            CmsBlockType.DownloadsList => CmsPayloadSerializer.Serialize(_bDownloads.Where(d => !string.IsNullOrWhiteSpace(d.Title)).Select(d => new DownloadItemDto(d.Title, d.Url, d.Description)).ToList()),
+            CmsBlockType.CalloutBanner => CmsPayloadSerializer.Serialize(new CalloutPayloadDto(_bCalloutText, _bCalloutUrl)),
+            _ => null
+        };
+
+        await CmsService.SaveBlockAsync(
+            _editBlockId, _selectedPage.Id, _bType, _bHeading, _bSubheading,
+            _bMarkdown, _bImageUrl, _bImagePos, payloadJson, _bVisible, _user.CanEditCms);
+
+        _showBlockModal = false;
+        _toast = "Baustein gespeichert.";
+        await SelectPageAsync(_selectedPage.Id);
+    }
+
+    private async Task MoveBlockAsync(int blockId, int direction)
+    {
+        if (_user is null || _selectedPage is null) return;
+        await CmsService.MoveBlockAsync(blockId, direction, _user.CanEditCms);
+        await SelectPageAsync(_selectedPage.Id);
+    }
+
+    private async Task DeleteBlockAsync(int blockId)
+    {
+        if (_user is null || _selectedPage is null) return;
+        await CmsService.DeleteBlockAsync(blockId, _user.CanEditCms);
+        _toast = "Baustein entfernt.";
+        await SelectPageAsync(_selectedPage.Id);
+    }
+
+    private static string GetBlockTypeLabel(CmsBlockType t) => t switch
+    {
+        CmsBlockType.RichTextAndImage => "Text & Bild",
+        CmsBlockType.TeaserCards => "Themen-Kacheln",
+        CmsBlockType.FaqAccordion => "FAQ-Akkordeon",
+        CmsBlockType.ContactCards => "Ansprechpartner",
+        CmsBlockType.LiveFeed => "Live-Daten",
+        CmsBlockType.DonationBox => "Spenden-Box",
+        CmsBlockType.DownloadsList => "Downloads",
+        CmsBlockType.CalloutBanner => "Hinweis-Banner",
+        _ => t.ToString()
+    };
+}

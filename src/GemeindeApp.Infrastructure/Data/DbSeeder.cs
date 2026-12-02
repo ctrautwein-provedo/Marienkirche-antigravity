@@ -8,7 +8,7 @@ namespace GemeindeApp.Infrastructure.Data;
 
 public static class DbSeeder
 {
-    public static async Task SeedAsync(IServiceProvider services)
+    public static async Task SeedAsync(IServiceProvider services, string? contentRootPath = null)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -16,6 +16,7 @@ public static class DbSeeder
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
 
         await db.Database.EnsureCreatedAsync();
+        await CmsSchemaUpgrader.EnsureCmsTablesAsync(db);
 
         foreach (var role in AppRoles.All)
         {
@@ -27,6 +28,7 @@ public static class DbSeeder
 
         if (await db.ParishGroups.AnyAsync())
         {
+            await CmsSeeder.SeedAsync(db, userManager, contentRootPath);
             return;
         }
 
@@ -781,6 +783,8 @@ public static class DbSeeder
         );
 
         await db.SaveChangesAsync();
+
+        await CmsSeeder.SeedAsync(db, userManager, contentRootPath);
     }
 
     private static async Task<ApplicationUser> EnsureUserAsync(

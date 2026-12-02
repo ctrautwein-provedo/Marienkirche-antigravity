@@ -45,7 +45,7 @@
 }
 
 <form method="post" action="/auth/login">
-    <input type="hidden" name="returnUrl" value="@(ReturnUrl ?? "/")" />
+    <input type="hidden" name="returnUrl" value="@(ReturnUrl ?? "/portal")" />
 
     <div class="form-group">
         <label class="form-label" for="login-email">E-Mail-Adresse</label>
@@ -74,7 +74,7 @@
 <div class="stack-sm">
     @foreach (var provider in OAuthStatus.Providers)
     {
-        var href = $"/auth/external/{provider.Scheme}?returnUrl={Uri.EscapeDataString(ReturnUrl ?? "/")}";
+        var href = $"/auth/external/{provider.Scheme}?returnUrl={Uri.EscapeDataString(ReturnUrl ?? "/portal")}";
         <a href="@href" class="btn oauth-btn">
             <span>Mit @provider.DisplayName fortfahren</span>
             @if (provider.IsConfigured)
@@ -90,7 +90,7 @@
 </div>
 
 <div class="row-between" style="margin-top:1.35rem; font-size:0.92rem;">
-    <span>Neu in der Gemeinde?</span>
+    <a href="/">← Zur öffentlichen Webseite</a>
     <a href="/konto/registrieren"><strong>Kostenlos registrieren</strong></a>
 </div>
 

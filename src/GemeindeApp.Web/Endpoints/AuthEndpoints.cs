@@ -27,7 +27,7 @@ public static class AuthEndpoints
             var rememberMe = form["rememberMe"].ToString() is "true" or "on";
             var returnUrl = form["returnUrl"].ToString();
 
-            var safeReturnUrl = IsLocalUrl(returnUrl) ? returnUrl : "/";
+            var safeReturnUrl = IsLocalUrl(returnUrl) ? returnUrl : "/portal";
 
             if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
             {
@@ -65,7 +65,7 @@ public static class AuthEndpoints
         app.MapPost("/auth/logout", async (SignInManager<ApplicationUser> signInManager) =>
         {
             await signInManager.SignOutAsync();
-            return Results.Redirect("/konto/login");
+            return Results.Redirect("/");
         }).DisableAntiforgery();
 
         app.MapGet("/auth/external/{provider}", (
@@ -79,7 +79,7 @@ public static class AuthEndpoints
                 return Results.Redirect($"/konto/login?error=oauth-not-configured&provider={Uri.EscapeDataString(provider)}");
             }
 
-            var safeReturn = IsLocalUrl(returnUrl) ? returnUrl! : "/";
+            var safeReturn = IsLocalUrl(returnUrl) ? returnUrl! : "/portal";
             var redirectUrl = $"/auth/external-callback?returnUrl={Uri.EscapeDataString(safeReturn)}";
             var props = signInManager.ConfigureExternalAuthenticationProperties(provider, redirectUrl);
             return Results.Challenge(props, [provider]);
@@ -91,7 +91,7 @@ public static class AuthEndpoints
             SignInManager<ApplicationUser> signInManager,
             UserManager<ApplicationUser> userManager) =>
         {
-            var safeReturn = IsLocalUrl(returnUrl) ? returnUrl! : "/";
+            var safeReturn = IsLocalUrl(returnUrl) ? returnUrl! : "/portal";
             if (!string.IsNullOrEmpty(remoteError))
             {
                 return Results.Redirect($"/konto/login?error=external");
@@ -170,6 +170,29 @@ public static class AuthEndpoints
                 "text/calendar; charset=utf-8",
                 "gemeindekalender.ics");
         }).RequireAuthorization();
+
+        app.MapGet("/medien/{fileName}", (string fileName, IWebHostEnvironment env) =>
+        {
+            var safeName = Path.GetFileName(fileName);
+            if (string.IsNullOrWhiteSpace(safeName)) return Results.NotFound();
+
+            var fullPath = Path.Combine(env.ContentRootPath, "App_Data", "uploads", safeName);
+            if (!File.Exists(fullPath)) return Results.NotFound();
+
+            var contentType = Path.GetExtension(safeName).ToLowerInvariant() switch
+            {
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".png" => "image/png",
+                ".webp" => "image/webp",
+                ".svg" => "image/svg+xml",
+                ".pdf" => "application/pdf",
+                ".mp3" => "audio/mpeg",
+                ".m4a" => "audio/mp4",
+                _ => "application/octet-stream"
+            };
+
+            return Results.File(fullPath, contentType);
+        }).AllowAnonymous();
 
         app.MapGet("/healthz", async (IDbContextFactory<ApplicationDbContext> dbFactory, CancellationToken ct) =>
         {
