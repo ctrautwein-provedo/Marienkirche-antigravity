@@ -6,6 +6,7 @@ using GemeindeApp.Core.Entities;
 using GemeindeApp.Infrastructure.Data;
 using GemeindeApp.Infrastructure.Realtime;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace GemeindeApp.Infrastructure.Services;
 
@@ -38,15 +39,24 @@ public sealed partial class CmsService
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly EmailNotificationService _emailService;
     private readonly ParishLiveNotifier _notifier;
+    private readonly IConfiguration? _configuration;
 
     public CmsService(
         IDbContextFactory<ApplicationDbContext> dbFactory,
         EmailNotificationService emailService,
-        ParishLiveNotifier notifier)
+        ParishLiveNotifier notifier,
+        IConfiguration? configuration = null)
     {
         _dbFactory = dbFactory;
         _emailService = emailService;
         _notifier = notifier;
+        _configuration = configuration;
+    }
+
+    public int GetNewsletterRetentionMonths()
+    {
+        var configured = _configuration?.GetValue<int?>("Newsletter:RetentionMonths");
+        return configured is > 0 ? configured.Value : 12;
     }
 
     // -------------------------------------------------------------------------
@@ -270,12 +280,15 @@ public sealed partial class CmsService
     public async Task<IReadOnlyList<CmsNewsletterIssue>> GetPublishedNewsletterIssuesAsync(CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        return await db.CmsNewsletterIssues
+        var items = await db.CmsNewsletterIssues
             .AsNoTracking()
             .Where(i => i.IsPublished)
-            .OrderByDescending(i => i.PublishedDate)
-            .ThenByDescending(i => i.Id)
             .ToListAsync(ct);
+        return items
+            .OrderByDescending(i => i.PeriodStart ?? i.PublishedDate)
+            .ThenByDescending(i => i.PublishedDate)
+            .ThenByDescending(i => i.Id)
+            .ToList();
     }
 
     public async Task<(CmsNewsletterSubscriber Subscriber, OutboxEmail Email)> SubscribeNewsletterAsync(
@@ -731,7 +744,97 @@ public sealed partial class CmsService
         return (total, confirmed);
     }
 
-    public async Task<CmsNewsletterIssue> SaveNewsletterIssueAsync(
+    public async Task<(CmsMediaAsset PdfAsset, NewsletterPdfAnalysisResult Analysis)> UploadAndAnalyzeNewsletterPdfAsync(
+        Stream fileStream,
+        string originalFileName,
+        string contentType,
+        string? altText,
+        string uploadsRootPath,
+        string? uploaderUserId,
+        bool canEditCms,
+        CancellationToken ct = default)
+    {
+        EnsureEditor(canEditCms);
+        var ext = Path.GetExtension(originalFileName).ToLowerInvariant();
+        if (ext != ".pdf")
+        {
+            throw new InvalidOperationException("Bitte eine PDF-Datei (.pdf) für den Gemeindebrief auswählen.");
+        }
+
+        var pdfAsset = await SaveMediaUploadAsync(
+            fileStream,
+            originalFileName,
+            string.IsNullOrWhiteSpace(contentType) ? "application/pdf" : contentType,
+            "Gemeindebrief",
+            altText,
+            uploadsRootPath,
+            uploaderUserId,
+            canEditCms,
+            ct);
+
+        var fullPdfPath = Path.Combine(uploadsRootPath, Path.GetFileName(pdfAsset.FileName));
+
+        // 1. Extract period (Start & End) from page 1 text (with filename fallback)
+        DateOnly? periodStart = null;
+        DateOnly? periodEnd = null;
+        try
+        {
+            var firstPageText = NewsletterPdfAnalyzer.ExtractFirstPageText(fullPdfPath);
+            (periodStart, periodEnd) = NewsletterPdfAnalyzer.ExtractPeriodFromText(firstPageText);
+        }
+        catch
+        {
+            // Keep graceful fallback below
+        }
+
+        if (periodStart is null || periodEnd is null)
+        {
+            (periodStart, periodEnd) = NewsletterPdfAnalyzer.ExtractPeriodFromText(
+                Path.GetFileNameWithoutExtension(originalFileName).Replace('_', ' ').Replace('-', ' '));
+        }
+
+        string? suggestedLabel = null;
+        string? suggestedTitle = null;
+        if (periodStart is { } start && periodEnd is { } end)
+        {
+            suggestedLabel = NewsletterPdfAnalyzer.FormatPeriodLabel(start, end);
+            suggestedTitle = $"Gemeindebrief {suggestedLabel}";
+        }
+
+        // 2. Render first page preview image (PNG) and register as media asset
+        string? previewImageUrl = null;
+        var baseStem = Path.GetFileNameWithoutExtension(pdfAsset.FileName);
+        var previewFileName = NewsletterPdfAnalyzer.GenerateFirstPagePreviewPng(fullPdfPath, uploadsRootPath, baseStem);
+        if (!string.IsNullOrWhiteSpace(previewFileName))
+        {
+            var previewFullPath = Path.Combine(uploadsRootPath, previewFileName);
+            await using var db = await _dbFactory.CreateDbContextAsync(ct);
+            db.CmsMediaAssets.Add(new CmsMediaAsset
+            {
+                FileName = previewFileName,
+                OriginalName = $"{Path.GetFileNameWithoutExtension(originalFileName)}-vorschau.png",
+                ContentType = "image/png",
+                SizeBytes = new FileInfo(previewFullPath).Length,
+                Category = "Gemeindebrief-Vorschau",
+                AltText = suggestedTitle ?? "Gemeindebrief Titelseite",
+                UploadedAtUtc = DateTime.UtcNow,
+                UploadedByUserId = uploaderUserId
+            });
+            await db.SaveChangesAsync(ct);
+            previewImageUrl = $"/medien/{previewFileName}";
+        }
+
+        var analysis = new NewsletterPdfAnalysisResult(
+            periodStart,
+            periodEnd,
+            suggestedTitle,
+            suggestedLabel,
+            previewImageUrl);
+
+        return (pdfAsset, analysis);
+    }
+
+    public async Task<(CmsNewsletterIssue Issue, int RemovedExpiredCount)> SaveNewsletterIssueAsync(
         int? id,
         string title,
         string issueLabel,
@@ -740,12 +843,23 @@ public sealed partial class CmsService
         DateOnly publishedDate,
         bool isPublished,
         bool canEditCms,
+        DateOnly? periodStart = null,
+        DateOnly? periodEnd = null,
+        string? previewImageUrl = null,
+        string? uploadsRootPath = null,
+        int? retentionMonthsOverride = null,
+        DateOnly? todayOverride = null,
         CancellationToken ct = default)
     {
         EnsureEditor(canEditCms);
         if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(pdfUrl))
         {
             throw new ArgumentException("Bitte Titel und PDF-Link angeben.");
+        }
+
+        if (periodStart.HasValue && periodEnd.HasValue && periodEnd.Value < periodStart.Value)
+        {
+            throw new ArgumentException("Das Enddatum des Gemeindebriefs darf nicht vor dem Startdatum liegen.");
         }
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
@@ -761,25 +875,126 @@ public sealed partial class CmsService
             db.CmsNewsletterIssues.Add(issue);
         }
 
+        var defaultLabel = periodStart.HasValue && periodEnd.HasValue
+            ? NewsletterPdfAnalyzer.FormatPeriodLabel(periodStart.Value, periodEnd.Value)
+            : publishedDate.ToString("MM/yyyy");
+
         issue.Title = title.Trim();
-        issue.IssueLabel = string.IsNullOrWhiteSpace(issueLabel) ? publishedDate.ToString("MM/yyyy") : issueLabel.Trim();
+        issue.IssueLabel = string.IsNullOrWhiteSpace(issueLabel) ? defaultLabel : issueLabel.Trim();
         issue.Summary = TrimOrNull(summary);
         issue.PdfUrl = pdfUrl.Trim();
+        issue.PreviewImageUrl = TrimOrNull(previewImageUrl);
+        issue.PeriodStart = periodStart;
+        issue.PeriodEnd = periodEnd;
         issue.PublishedDate = publishedDate;
         issue.IsPublished = isPublished;
 
         await db.SaveChangesAsync(ct);
-        return issue;
+
+        var retentionMonths = retentionMonthsOverride is > 0 ? retentionMonthsOverride.Value : GetNewsletterRetentionMonths();
+        var today = todayOverride ?? DateOnly.FromDateTime(DateTime.Today);
+        var cutoff = today.AddMonths(-retentionMonths);
+
+        var allIssues = await db.CmsNewsletterIssues.ToListAsync(ct);
+        var expired = allIssues
+            .Where(i => i.Id != issue.Id && (i.PeriodEnd ?? i.PublishedDate) < cutoff)
+            .ToList();
+
+        var removedCount = 0;
+        if (expired.Count > 0)
+        {
+            var remainingUrls = allIssues
+                .Where(i => !expired.Contains(i))
+                .SelectMany(i => new[] { i.PdfUrl, i.PreviewImageUrl })
+                .Where(u => !string.IsNullOrWhiteSpace(u))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var filesToCleanup = expired
+                .SelectMany(i => new[] { i.PdfUrl, i.PreviewImageUrl })
+                .Where(u => !string.IsNullOrWhiteSpace(u) && !remainingUrls.Contains(u!))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            db.CmsNewsletterIssues.RemoveRange(expired);
+            removedCount = expired.Count;
+
+            foreach (var mediaUrl in filesToCleanup)
+            {
+                await TryRemoveUploadedMediaByUrlAsync(db, mediaUrl!, uploadsRootPath, ct);
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        return (issue, removedCount);
     }
 
-    public async Task DeleteNewsletterIssueAsync(int id, bool canEditCms, CancellationToken ct = default)
+    public async Task DeleteNewsletterIssueAsync(int id, bool canEditCms, string? uploadsRootPath = null, CancellationToken ct = default)
     {
         EnsureEditor(canEditCms);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var issue = await db.CmsNewsletterIssues.FindAsync([id], ct);
         if (issue is null) return;
+
+        var urls = new[] { issue.PdfUrl, issue.PreviewImageUrl }
+            .Where(u => !string.IsNullOrWhiteSpace(u))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         db.CmsNewsletterIssues.Remove(issue);
         await db.SaveChangesAsync(ct);
+
+        if (urls.Count > 0)
+        {
+            var stillReferenced = await db.CmsNewsletterIssues
+                .AsNoTracking()
+                .Select(i => new { i.PdfUrl, i.PreviewImageUrl })
+                .ToListAsync(ct);
+            var activeSet = stillReferenced
+                .SelectMany(x => new[] { x.PdfUrl, x.PreviewImageUrl })
+                .Where(u => !string.IsNullOrWhiteSpace(u))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var url in urls)
+            {
+                if (!activeSet.Contains(url!))
+                {
+                    await TryRemoveUploadedMediaByUrlAsync(db, url!, uploadsRootPath, ct);
+                }
+            }
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    private static async Task TryRemoveUploadedMediaByUrlAsync(
+        ApplicationDbContext db,
+        string mediaUrl,
+        string? uploadsRootPath,
+        CancellationToken ct)
+    {
+        const string prefix = "/medien/";
+        if (!mediaUrl.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var fileName = Path.GetFileName(mediaUrl[prefix.Length..]);
+        if (string.IsNullOrWhiteSpace(fileName)) return;
+
+        var asset = await db.CmsMediaAssets.FirstOrDefaultAsync(a => a.FileName == fileName, ct);
+        if (asset is not null)
+        {
+            db.CmsMediaAssets.Remove(asset);
+        }
+
+        if (!string.IsNullOrWhiteSpace(uploadsRootPath))
+        {
+            var fullPath = Path.Combine(uploadsRootPath, fileName);
+            if (File.Exists(fullPath))
+            {
+                try { File.Delete(fullPath); } catch { /* ignore file lock */ }
+            }
+        }
     }
 
     public async Task<CmsContactPerson> SaveContactAsync(

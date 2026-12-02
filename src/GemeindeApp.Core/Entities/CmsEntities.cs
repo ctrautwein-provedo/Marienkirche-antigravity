@@ -105,6 +105,9 @@ public class CmsNewsletterIssue
     public string IssueLabel { get; set; } = string.Empty;
     public string? Summary { get; set; }
     public string PdfUrl { get; set; } = string.Empty;
+    public string? PreviewImageUrl { get; set; }
+    public DateOnly? PeriodStart { get; set; }
+    public DateOnly? PeriodEnd { get; set; }
     public DateOnly PublishedDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
     public bool IsPublished { get; set; } = true;
 }

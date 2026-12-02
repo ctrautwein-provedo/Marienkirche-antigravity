@@ -11,20 +11,23 @@ public static class CmsSchemaUpgrader
             return;
         }
 
-        await using var conn = db.Database.GetDbConnection();
+        var conn = db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open)
         {
             await conn.OpenAsync(ct);
         }
 
+        var cmsPagesExists = false;
         await using (var checkCmd = conn.CreateCommand())
         {
             checkCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'CmsPages';";
-            var exists = Convert.ToInt32(await checkCmd.ExecuteScalarAsync(ct)) > 0;
-            if (exists)
-            {
-                return;
-            }
+            cmsPagesExists = Convert.ToInt32(await checkCmd.ExecuteScalarAsync(ct)) > 0;
+        }
+
+        if (cmsPagesExists)
+        {
+            await EnsureNewsletterColumnsAsync(conn, ct);
+            return;
         }
 
         const string sql = """
@@ -105,6 +108,9 @@ public static class CmsSchemaUpgrader
                 "IssueLabel" TEXT NOT NULL,
                 "Summary" TEXT NULL,
                 "PdfUrl" TEXT NOT NULL,
+                "PreviewImageUrl" TEXT NULL,
+                "PeriodStart" TEXT NULL,
+                "PeriodEnd" TEXT NULL,
                 "PublishedDate" TEXT NOT NULL,
                 "IsPublished" INTEGER NOT NULL
             );
@@ -153,5 +159,33 @@ public static class CmsSchemaUpgrader
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = sql;
         await cmd.ExecuteNonQueryAsync(ct);
+
+        await EnsureNewsletterColumnsAsync(conn, ct);
+    }
+
+    private static async Task EnsureNewsletterColumnsAsync(System.Data.Common.DbConnection conn, CancellationToken ct)
+    {
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using (var pragmaCmd = conn.CreateCommand())
+        {
+            pragmaCmd.CommandText = "PRAGMA table_info(\"CmsNewsletterIssues\");";
+            await using var reader = await pragmaCmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                if (!reader.IsDBNull(1))
+                {
+                    existing.Add(reader.GetString(1));
+                }
+            }
+        }
+
+        string[] columnsToAdd = ["PreviewImageUrl", "PeriodStart", "PeriodEnd"];
+        foreach (var col in columnsToAdd)
+        {
+            if (existing.Contains(col)) continue;
+            await using var alterCmd = conn.CreateCommand();
+            alterCmd.CommandText = $"ALTER TABLE \"CmsNewsletterIssues\" ADD COLUMN \"{col}\" TEXT NULL;";
+            await alterCmd.ExecuteNonQueryAsync(ct);
+        }
     }
 }

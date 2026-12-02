@@ -704,18 +704,22 @@ public static class CmsSeeder
             new CmsNewsletterIssue
             {
                 Title = "Gemeindebrief Advent & Weihnachten 2026 / Jahreswechsel 2027",
-                IssueLabel = "Ausgabe Advent 2026",
+                IssueLabel = "Dezember 2026 – Februar 2027",
                 Summary = "Alle Advents- und Weihnachtsgottesdienste, Konzerttermine, Rückblick auf die Tansania-Begegnung und Kreise in Stötteritz.",
                 PdfUrl = "/medien/gemeindebrief-advent-2026.pdf",
+                PeriodStart = new DateOnly(2026, 12, 1),
+                PeriodEnd = new DateOnly(2027, 2, 28),
                 PublishedDate = new DateOnly(2026, 11, 28),
                 IsPublished = true
             },
             new CmsNewsletterIssue
             {
                 Title = "Gemeindebrief Herbst 2026 (Erntedank & Schöpfungszeit)",
-                IssueLabel = "Ausgabe Herbst 2026",
+                IssueLabel = "September 2026 – November 2026",
                 Summary = "Berichte aus dem Nachhaltigkeitsausschuss, unserem Kindergarten in der Sommerfelder Straße und der Jungen Gemeinde.",
                 PdfUrl = "/medien/gemeindebrief-advent-2026.pdf",
+                PeriodStart = new DateOnly(2026, 9, 1),
+                PeriodEnd = new DateOnly(2026, 11, 30),
                 PublishedDate = new DateOnly(2026, 9, 15),
                 IsPublished = true
             }

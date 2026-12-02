@@ -35,18 +35,32 @@
             <h2 class="pub-serif-h2">Ausgaben als PDF</h2>
             @foreach (var issue in _issues)
             {
-                <div class="card stack-sm">
-                    <div class="row-between">
-                        <span class="badge badge-primary">@issue.IssueLabel</span>
-                        <span style="font-size:0.84rem; color:var(--text-muted);">@issue.PublishedDate.ToString("dd.MM.yyyy")</span>
-                    </div>
-                    <h3 style="margin:0;">@issue.Title</h3>
-                    @if (!string.IsNullOrWhiteSpace(issue.Summary))
+                <div class="card" style="display:flex; gap:1.15rem; align-items:flex-start;">
+                    @if (!string.IsNullOrWhiteSpace(issue.PreviewImageUrl))
                     {
-                        <p style="margin:0; color:var(--text-muted); font-size:0.93rem;">@issue.Summary</p>
+                        <a href="@issue.PdfUrl" target="_blank" style="flex-shrink:0;" aria-label="@issue.Title als PDF öffnen">
+                            <img src="@issue.PreviewImageUrl"
+                                 alt="Titelseite @issue.Title"
+                                 style="width:118px; height:auto; border-radius:10px; border:1px solid var(--pub-border); box-shadow:0 4px 12px rgba(15,23,42,0.1); display:block;" />
+                        </a>
                     }
-                    <div>
-                        <a href="@issue.PdfUrl" target="_blank" class="btn btn-outline btn-sm">📄 PDF öffnen / herunterladen</a>
+                    <div class="stack-sm" style="flex:1; min-width:0;">
+                        <div class="row-between" style="gap:0.5rem;">
+                            <span class="badge badge-primary">
+                                @(issue.PeriodStart.HasValue && issue.PeriodEnd.HasValue
+                                    ? NewsletterPdfAnalyzer.FormatPeriodLabel(issue.PeriodStart.Value, issue.PeriodEnd.Value)
+                                    : issue.IssueLabel)
+                            </span>
+                            <span style="font-size:0.82rem; color:var(--pub-muted);">@issue.PublishedDate.ToString("dd.MM.yyyy")</span>
+                        </div>
+                        <h3 style="margin:0;">@issue.Title</h3>
+                        @if (!string.IsNullOrWhiteSpace(issue.Summary))
+                        {
+                            <p style="margin:0; color:var(--pub-muted); font-size:0.92rem;">@issue.Summary</p>
+                        }
+                        <div style="padding-top:0.25rem;">
+                            <a href="@issue.PdfUrl" target="_blank" style="font-weight:700; font-size:0.9rem;">📄 PDF öffnen / herunterladen →</a>
+                        </div>
                     </div>
                 </div>
             }

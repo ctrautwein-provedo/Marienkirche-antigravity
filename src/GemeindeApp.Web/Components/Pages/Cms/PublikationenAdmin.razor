@@ -65,42 +65,103 @@ else
             <a href="/gemeindebrief" target="_blank" class="btn btn-outline btn-sm">Öffentliche Seite ↗</a>
         </div>
 
-        <div class="card">
-            <h3>Neue Gemeindebrief-Ausgabe hinzufügen</h3>
-            <div class="grid-2">
-                <div class="form-group">
-                    <label class="form-label">Titel der Ausgabe</label>
-                    <input class="form-control" @bind="_nTitle" placeholder="z. B. Gemeindebrief Frühjahr 2027" />
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Kurzes Label</label>
-                    <input class="form-control" @bind="_nLabel" placeholder="z. B. Ausgabe 01/2027" />
-                </div>
+        <div class="card stack-md">
+            <div>
+                <h3 style="margin:0 0 0.2rem;">Neue Gemeindebrief-Ausgabe hinzufügen</h3>
+                <p style="margin:0; font-size:0.86rem; color:var(--text-muted);">
+                    Beim Hochladen eines PDFs werden Zeitraum (Start &amp; Ende) sowie ein Vorschaubild der Titelseite automatisch erzeugt.
+                    Nach dem Speichern werden Ausgaben älter als <strong>@_retentionMonths Monate</strong> automatisch entfernt.
+                </p>
             </div>
-            <div class="grid-2">
-                <div class="form-group">
-                    <label class="form-label">PDF-Datei hochladen (oder unten URL angeben)</label>
-                    <InputFile class="form-control" OnChange="UploadNewsletterPdfAsync" accept=".pdf" />
+
+            <div class="grid-2" style="align-items:start;">
+                <div class="form-group" style="margin:0;">
+                    <label class="form-label">1. Gemeindebrief-PDF hochladen</label>
+                    <InputFile class="form-control" OnChange="UploadNewsletterPdfAsync" accept=".pdf" disabled="@_uploadingPdf" />
+                    @if (_uploadingPdf)
+                    {
+                        <div style="font-size:0.84rem; color:var(--text-muted); margin-top:0.35rem;">PDF wird analysiert &amp; Vorschaubild erzeugt…</div>
+                    }
                 </div>
-                <div class="form-group">
+                <div class="form-group" style="margin:0;">
                     <label class="form-label">PDF-URL</label>
                     <input class="form-control" @bind="_nPdfUrl" placeholder="/medien/..." />
                 </div>
             </div>
-            <div class="form-group">
-                <label class="form-label">Inhalts-Zusammenfassung</label>
+
+            @if (!string.IsNullOrWhiteSpace(_nPreviewUrl))
+            {
+                <div style="display:flex; align-items:flex-start; gap:1rem; padding:0.75rem; background:var(--bg-subtle); border:1px solid var(--border-soft); border-radius:var(--radius-sm);">
+                    <img src="@_nPreviewUrl" alt="Vorschau Seite 1" style="width:92px; height:auto; border-radius:6px; border:1px solid var(--border-soft); box-shadow:0 2px 6px rgba(0,0,0,0.08);" />
+                    <div class="stack-sm" style="gap:0.25rem;">
+                        <strong>Vorschau der Titelseite automatisch erstellt</strong>
+                        @if (_nPeriodStart.HasValue && _nPeriodEnd.HasValue)
+                        {
+                            <span class="badge badge-success" style="align-self:flex-start;">
+                                Erkannter Zeitraum: @NewsletterPdfAnalyzer.FormatPeriodLabel(_nPeriodStart.Value, _nPeriodEnd.Value)
+                            </span>
+                        }
+                        <span style="font-size:0.84rem; color:var(--text-muted);">Sie können Zeitraum, Titel und Beschreibung unten bei Bedarf noch anpassen.</span>
+                    </div>
+                </div>
+            }
+
+            <div class="grid-2">
+                <div class="form-group" style="margin:0;">
+                    <label class="form-label">Gültig ab (Start)</label>
+                    <input type="date" class="form-control" @bind="_nPeriodStart" />
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label class="form-label">Gültig bis (Ende)</label>
+                    <input type="date" class="form-control" @bind="_nPeriodEnd" />
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="form-group" style="margin:0;">
+                    <label class="form-label">Titel der Ausgabe</label>
+                    <input class="form-control" @bind="_nTitle" placeholder="z. B. Gemeindebrief Dezember 2026 – Februar 2027" />
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label class="form-label">Kurzes Label</label>
+                    <input class="form-control" @bind="_nLabel" placeholder="z. B. Dezember 2026 – Februar 2027" />
+                </div>
+            </div>
+
+            <div class="form-group" style="margin:0;">
+                <label class="form-label">Inhalts-Zusammenfassung (optional)</label>
                 <textarea class="form-control" rows="2" @bind="_nSummary"></textarea>
             </div>
-            <button type="button" class="btn btn-primary" @onclick="SaveIssueAsync">Ausgabe veröffentlichen</button>
+            <div>
+                <button type="button" class="btn btn-primary" disabled="@_uploadingPdf" @onclick="SaveIssueAsync">Ausgabe veröffentlichen</button>
+            </div>
         </div>
 
         @foreach (var issue in _issues)
         {
-            <div class="card row-between">
-                <div>
-                    <span class="badge badge-primary">@issue.IssueLabel</span>
-                    <strong style="margin-left:0.4rem;">@issue.Title</strong>
-                    <div style="font-size:0.86rem; color:var(--text-muted);">@issue.PublishedDate.ToString("dd.MM.yyyy") · @issue.PdfUrl</div>
+            <div class="card row-between" style="gap:1rem;">
+                <div style="display:flex; align-items:flex-start; gap:1rem;">
+                    @if (!string.IsNullOrWhiteSpace(issue.PreviewImageUrl))
+                    {
+                        <a href="@issue.PdfUrl" target="_blank" style="flex-shrink:0;">
+                            <img src="@issue.PreviewImageUrl" alt="Titelseite @issue.Title" style="width:68px; height:auto; border-radius:6px; border:1px solid var(--border-soft); box-shadow:0 2px 5px rgba(0,0,0,0.08); display:block;" />
+                        </a>
+                    }
+                    <div>
+                        <div class="row-wrap" style="margin-bottom:0.25rem;">
+                            <span class="badge badge-primary">@issue.IssueLabel</span>
+                            @if (issue.PeriodStart.HasValue && issue.PeriodEnd.HasValue)
+                            {
+                                <span class="badge badge-success">
+                                    @issue.PeriodStart.Value.ToString("dd.MM.yyyy") – @issue.PeriodEnd.Value.ToString("dd.MM.yyyy")
+                                </span>
+                            }
+                        </div>
+                        <strong>@issue.Title</strong>
+                        <div style="font-size:0.86rem; color:var(--text-muted); margin-top:0.15rem;">
+                            Veröffentlicht: @issue.PublishedDate.ToString("dd.MM.yyyy") · <a href="@issue.PdfUrl" target="_blank">PDF öffnen ↗</a>
+                        </div>
+                    </div>
                 </div>
                 <button type="button" class="btn btn-danger btn-sm" @onclick="() => DeleteIssueAsync(issue.Id)">Entfernen</button>
             </div>
@@ -190,9 +251,15 @@ else
     private string _nLabel = "";
     private string _nSummary = "";
     private string _nPdfUrl = "";
+    private string? _nPreviewUrl;
+    private DateOnly? _nPeriodStart;
+    private DateOnly? _nPeriodEnd;
+    private bool _uploadingPdf;
+    private int _retentionMonths = 12;
 
     protected override async Task OnInitializedAsync()
     {
+        _retentionMonths = CmsService.GetNewsletterRetentionMonths();
         _user = await UserContextService.ResolveAsync(AuthStateProvider);
         if (_user is null) return;
         await LoadAsync();
@@ -264,16 +331,36 @@ else
     {
         if (_user is null) return;
         _error = null;
+        _toast = null;
+        _uploadingPdf = true;
         try
         {
             var uploadsDir = Path.Combine(Env.ContentRootPath, "App_Data", "uploads");
-            await using var stream = e.File.OpenReadStream(25 * 1024 * 1024);
-            var asset = await CmsService.SaveMediaUploadAsync(
-                stream, e.File.Name, e.File.ContentType, "Gemeindebrief", _nTitle, uploadsDir, _user.UserId, _user.CanEditCms);
+            await using var stream = e.File.OpenReadStream(30 * 1024 * 1024);
+            var (asset, analysis) = await CmsService.UploadAndAnalyzeNewsletterPdfAsync(
+                stream, e.File.Name, e.File.ContentType, _nTitle, uploadsDir, _user.UserId, _user.CanEditCms);
+
             _nPdfUrl = $"/medien/{asset.FileName}";
-            _toast = $"PDF hochgeladen: {_nPdfUrl}";
+            _nPreviewUrl = analysis.PreviewImageUrl;
+
+            if (analysis.PeriodStart.HasValue) _nPeriodStart = analysis.PeriodStart;
+            if (analysis.PeriodEnd.HasValue) _nPeriodEnd = analysis.PeriodEnd;
+            if (string.IsNullOrWhiteSpace(_nTitle) && !string.IsNullOrWhiteSpace(analysis.SuggestedTitle))
+            {
+                _nTitle = analysis.SuggestedTitle;
+            }
+            if (string.IsNullOrWhiteSpace(_nLabel) && !string.IsNullOrWhiteSpace(analysis.SuggestedIssueLabel))
+            {
+                _nLabel = analysis.SuggestedIssueLabel;
+            }
+
+            var detectedInfo = analysis.PeriodStart.HasValue && analysis.PeriodEnd.HasValue
+                ? $" Zeitraum erkannt: {NewsletterPdfAnalyzer.FormatPeriodLabel(analysis.PeriodStart.Value, analysis.PeriodEnd.Value)}."
+                : " Zeitraum konnte nicht automatisch erkannt werden – bitte manuell eintragen.";
+            _toast = $"PDF hochgeladen.{detectedInfo}";
         }
         catch (Exception ex) { _error = ex.Message; }
+        finally { _uploadingPdf = false; }
     }
 
     private async Task SaveIssueAsync()
@@ -282,13 +369,31 @@ else
         _error = null;
         try
         {
-            await CmsService.SaveNewsletterIssueAsync(
-                null, _nTitle, _nLabel, _nSummary, _nPdfUrl, DateOnly.FromDateTime(DateTime.Today), true, _user.CanEditCms);
+            var uploadsDir = Path.Combine(Env.ContentRootPath, "App_Data", "uploads");
+            var (_, removedCount) = await CmsService.SaveNewsletterIssueAsync(
+                id: null,
+                title: _nTitle,
+                issueLabel: _nLabel,
+                summary: _nSummary,
+                pdfUrl: _nPdfUrl,
+                publishedDate: DateOnly.FromDateTime(DateTime.Today),
+                isPublished: true,
+                canEditCms: _user.CanEditCms,
+                periodStart: _nPeriodStart,
+                periodEnd: _nPeriodEnd,
+                previewImageUrl: _nPreviewUrl,
+                uploadsRootPath: uploadsDir);
+
             _nTitle = "";
             _nLabel = "";
             _nSummary = "";
             _nPdfUrl = "";
-            _toast = "Gemeindebrief veröffentlicht.";
+            _nPreviewUrl = null;
+            _nPeriodStart = null;
+            _nPeriodEnd = null;
+            _toast = removedCount > 0
+                ? $"Gemeindebrief veröffentlicht. {removedCount} ältere Ausgabe(n) (> {_retentionMonths} Monate) automatisch entfernt."
+                : "Gemeindebrief veröffentlicht.";
             await LoadAsync();
         }
         catch (Exception ex) { _error = ex.Message; }
@@ -297,7 +402,8 @@ else
     private async Task DeleteIssueAsync(int id)
     {
         if (_user is null) return;
-        await CmsService.DeleteNewsletterIssueAsync(id, _user.CanEditCms);
+        var uploadsDir = Path.Combine(Env.ContentRootPath, "App_Data", "uploads");
+        await CmsService.DeleteNewsletterIssueAsync(id, _user.CanEditCms, uploadsDir);
         _toast = "Ausgabe entfernt.";
         await LoadAsync();
     }
