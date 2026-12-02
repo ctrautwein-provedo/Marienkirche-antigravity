@@ -8,6 +8,7 @@ using GemeindeApp.Web.Endpoints;
 using GemeindeApp.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -140,6 +141,13 @@ if (OAuthProviderStatusService.HasValidCredentials(fbId, fbSecret))
     });
 }
 
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddAuthorization();
 builder.Services.AddRazorComponents()
@@ -159,6 +167,8 @@ builder.Services.AddScoped<ChatService>();
 var app = builder.Build();
 
 await DbSeeder.SeedAsync(app.Services);
+
+app.UseForwardedHeaders();
 
 if (!app.Environment.IsDevelopment())
 {

@@ -61,3 +61,7 @@ Hinterlegen Sie die Zugangsdaten über `dotnet user-secrets` oder in `src/Gemein
 ```bash
 dotnet test
 ```
+
+## Testweise Veröffentlichung (Fly.io)
+
+Die Dateien `Dockerfile`, `.dockerignore` und `fly.toml` (Region `fra` / Frankfurt, persistentes Volume für `/app/App_Data`) liegen bereit. Eine Schritt-für-Schritt-Anleitung für PowerShell finden Sie in [DEPLOY_FLY.md](DEPLOY_FLY.md).

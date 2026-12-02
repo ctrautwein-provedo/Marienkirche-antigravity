@@ -3,10 +3,12 @@ using System.Text;
 using GemeindeApp.Core.Authorization;
 using GemeindeApp.Core.Calendar;
 using GemeindeApp.Core.Entities;
+using GemeindeApp.Infrastructure.Data;
 using GemeindeApp.Infrastructure.Services;
 using GemeindeApp.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace GemeindeApp.Web.Endpoints;
 
@@ -168,6 +170,15 @@ public static class AuthEndpoints
                 "text/calendar; charset=utf-8",
                 "gemeindekalender.ics");
         }).RequireAuthorization();
+
+        app.MapGet("/healthz", async (IDbContextFactory<ApplicationDbContext> dbFactory, CancellationToken ct) =>
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            var canConnect = await db.Database.CanConnectAsync(ct);
+            return canConnect
+                ? Results.Ok(new { status = "ok" })
+                : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }).AllowAnonymous();
 
         return app;
     }
