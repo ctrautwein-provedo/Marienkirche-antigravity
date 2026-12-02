@@ -1,0 +1,48 @@
+@page "/admin/mails"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@inject EmailNotificationService EmailService
+
+<PageTitle>Mail-Postausgang – Verwaltung</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Mail-Postausgang (Opt-In &amp; Einladungen)</h1>
+        <p class="page-subtitle">Übersicht über versendete bzw. lokal protokollierte System-E-Mails.</p>
+    </div>
+</div>
+
+<div class="stack-sm">
+    @if (_emails.Count == 0)
+    {
+        <div class="card"><p style="margin:0; color:var(--text-muted);">Noch keine E-Mails versendet.</p></div>
+    }
+    @foreach (var mail in _emails)
+    {
+        <div class="card">
+            <div class="row-between" style="margin-bottom:0.4rem;">
+                <strong>@mail.Subject</strong>
+                <div class="row-wrap">
+                    <span class="badge @(mail.DeliveredViaSmtp ? "badge-success" : "badge-gold")">
+                        @(mail.DeliveredViaSmtp ? "Per SMTP zugestellt" : "Lokal gespeichert")
+                    </span>
+                    <span style="font-size:0.82rem; color:var(--text-muted);">@mail.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                </div>
+            </div>
+            <div style="font-size:0.88rem; color:var(--text-muted); margin-bottom:0.45rem;">An: <strong>@mail.ToEmail</strong></div>
+            @if (!string.IsNullOrWhiteSpace(mail.ActionUrl))
+            {
+                <a href="@mail.ActionUrl" class="btn btn-outline btn-sm">@(mail.ActionLabel ?? "Aktionslink öffnen")</a>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<OutboxEmail> _emails = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _emails = await EmailService.GetRecentOutboxAsync();
+    }
+}

@@ -1,0 +1,257 @@
+@page "/kalender"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using System.Globalization
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UserContextService UserContextService
+@inject CalendarQueryService CalendarService
+@inject GroupService GroupService
+
+<PageTitle>Terminkalender – Gemeindeportal</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Gemeinde-Terminkalender</h1>
+        <p class="page-subtitle">Gottesdienste, öffentliche Veranstaltungen und alle Termine Ihrer Gruppen auf einen Blick.</p>
+    </div>
+    <div class="row-wrap">
+        <a href="/api/kalender/export.ics" class="btn btn-outline">⬇ Kalender (.ics) exportieren</a>
+        @if (_user?.IsAdmin == true)
+        {
+            <button type="button" class="btn btn-primary" @onclick="() => _showNewModal = true">+ Gemeindetermin</button>
+        }
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(_toast))
+{
+    <div class="alert alert-success">@_toast</div>
+}
+
+<div class="card" style="margin-bottom:1.25rem;">
+    <div class="row-between">
+        <div class="row-wrap">
+            <button type="button" class="btn btn-outline btn-sm" @onclick="PrevMonthAsync">← Vorheriger</button>
+            <strong style="min-width:165px; text-align:center; font-size:1.08rem;">
+                @_monthStart.ToDateTime(TimeOnly.MinValue).ToString("MMMM yyyy", CultureInfo.GetCultureInfo("de-DE"))
+            </strong>
+            <button type="button" class="btn btn-outline btn-sm" @onclick="NextMonthAsync">Nächster →</button>
+            <button type="button" class="btn btn-outline btn-sm" @onclick="GoTodayAsync">Heute</button>
+        </div>
+
+        <div class="row-wrap">
+            <select class="form-control" style="width:auto; min-height:36px;" @bind="_filter">
+                <option value="all">Alle sichtbaren Termine</option>
+                <option value="worship">Nur Gottesdienste</option>
+                <option value="groups">Nur Gruppentermine</option>
+            </select>
+            <button type="button" class="tab-btn @(_view == "month" ? "active" : "")" @onclick='() => _view = "month"'>Monatsansicht</button>
+            <button type="button" class="tab-btn @(_view == "agenda" ? "active" : "")" @onclick='() => _view = "agenda"'>Terminliste</button>
+        </div>
+    </div>
+</div>
+
+@if (_view == "month")
+{
+    <div class="cal-grid" style="margin-bottom:1.25rem;">
+        @foreach (var dayName in new[] { "Mo", "Di", "Mi", "Do", "Fr", "Sa", "So" })
+        {
+            <div class="cal-head">@dayName</div>
+        }
+        @foreach (var day in _calendarGridDays)
+        {
+            var isCurrentMonth = day.Month == _monthStart.Month;
+            var isToday = day == DateOnly.FromDateTime(DateTime.Today);
+            var dayItems = FilteredOccurrences.Where(o => o.OccurrenceDate == day).ToList();
+
+            <div class="cal-cell @(isCurrentMonth ? "" : "muted") @(isToday ? "today" : "")">
+                <div class="cal-day-num">@day.Day</div>
+                @foreach (var item in dayItems.Take(3))
+                {
+                    <div class="cal-pill @(item.IsWorshipService ? "worship" : "")"
+                         title="@item.Title"
+                         @onclick="() => _selectedOccurrence = item">
+                        @item.StartLocal.ToString("HH:mm") @item.Title
+                    </div>
+                }
+                @if (dayItems.Count > 3)
+                {
+                    <div style="font-size:0.74rem; color:var(--text-muted);">+@(dayItems.Count - 3) weitere</div>
+                }
+            </div>
+        }
+    </div>
+}
+
+<div class="stack-sm">
+    @if (!FilteredOccurrences.Any())
+    {
+        <div class="card"><p style="margin:0; color:var(--text-muted);">Keine Termine in diesem Monat für den gewählten Filter.</p></div>
+    }
+    @foreach (var item in FilteredOccurrences)
+    {
+        <div class="card row-between">
+            <div>
+                <div class="row-wrap" style="margin-bottom:0.2rem;">
+                    <span class="badge @(item.IsWorshipService ? "badge-accent" : "badge-primary")">
+                        @item.StartLocal.ToString("ddd, dd.MM. · HH:mm")
+                    </span>
+                    @foreach (var b in item.Badges)
+                    {
+                        <span class="badge">@b</span>
+                    }
+                </div>
+                <strong style="font-size:1.02rem;">@item.Title</strong>
+                <div style="font-size:0.88rem; color:var(--text-muted);">
+                    @(item.Location ?? "Kirchgemeinde")
+                    @if (!string.IsNullOrWhiteSpace(item.PastorSummary)) { <span> · Leitung: @item.PastorSummary</span> }
+                    @if (!string.IsNullOrWhiteSpace(item.MusicSummary)) { <span> · Musik: @item.MusicSummary</span> }
+                </div>
+            </div>
+            @if (item.IsWorshipService)
+            {
+                <a href="/gottesdienste" class="btn btn-outline btn-sm">Gottesdienst öffnen</a>
+            }
+            else if (item.GroupId.HasValue)
+            {
+                <a href="/gruppen/@item.GroupId.Value" class="btn btn-outline btn-sm">Zur Gruppe</a>
+            }
+        </div>
+    }
+</div>
+
+@if (_selectedOccurrence is not null)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card">
+            <div class="row-between" style="margin-bottom:0.75rem;">
+                <h2 style="margin:0;">@_selectedOccurrence.Title</h2>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="() => _selectedOccurrence = null">✕</button>
+            </div>
+            <p style="margin:0 0 0.5rem;"><strong>Zeit:</strong> @_selectedOccurrence.StartLocal.ToString("dddd, dd.MM.yyyy HH:mm") – @_selectedOccurrence.EndLocal.ToString("HH:mm") Uhr</p>
+            <p style="margin:0 0 0.5rem;"><strong>Ort:</strong> @(_selectedOccurrence.Location ?? "Kirchgemeinde")</p>
+            @if (!string.IsNullOrWhiteSpace(_selectedOccurrence.Description))
+            {
+                <p style="margin:0 0 0.75rem;">@_selectedOccurrence.Description</p>
+            }
+            <div class="row-wrap">
+                @foreach (var b in _selectedOccurrence.Badges)
+                {
+                    <span class="badge badge-primary">@b</span>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@if (_showNewModal)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card">
+            <div class="row-between" style="margin-bottom:1rem;">
+                <h2 style="margin:0;">Öffentlichen Gemeindetermin anlegen</h2>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="() => _showNewModal = false">✕</button>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Titel</label>
+                <input class="form-control" @bind="_newTitle" />
+            </div>
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Beginn</label>
+                    <input type="datetime-local" class="form-control" @bind="_newStart" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Ende</label>
+                    <input type="datetime-local" class="form-control" @bind="_newEnd" />
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Ort</label>
+                <input class="form-control" @bind="_newLocation" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Beschreibung</label>
+                <textarea class="form-control" rows="2" @bind="_newDescription"></textarea>
+            </div>
+            <div class="row-wrap" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-outline" @onclick="() => _showNewModal = false">Abbrechen</button>
+                <button type="button" class="btn btn-primary" @onclick="CreatePublicEventAsync">Speichern</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private CurrentUserContext? _user;
+    private DateOnly _monthStart = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private List<DateOnly> _calendarGridDays = [];
+    private IReadOnlyList<CalendarOccurrence> _occurrences = [];
+    private CalendarOccurrence? _selectedOccurrence;
+    private string _view = "month";
+    private string _filter = "all";
+    private string? _toast;
+
+    private bool _showNewModal;
+    private string _newTitle = "";
+    private DateTime _newStart = DateTime.Today.AddDays(3).AddHours(18);
+    private DateTime _newEnd = DateTime.Today.AddDays(3).AddHours(20);
+    private string _newLocation = "Gemeindehaus";
+    private string _newDescription = "";
+
+    private IEnumerable<CalendarOccurrence> FilteredOccurrences => _filter switch
+    {
+        "worship" => _occurrences.Where(o => o.IsWorshipService),
+        "groups" => _occurrences.Where(o => o.GroupId.HasValue),
+        _ => _occurrences
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _user = await UserContextService.ResolveAsync(AuthStateProvider);
+        await LoadMonthAsync();
+    }
+
+    private async Task LoadMonthAsync()
+    {
+        if (_user is null) return;
+
+        var firstDayOfWeekOffset = ((int)_monthStart.DayOfWeek + 6) % 7;
+        var gridStart = _monthStart.AddDays(-firstDayOfWeekOffset);
+        _calendarGridDays = Enumerable.Range(0, 42).Select(i => gridStart.AddDays(i)).ToList();
+
+        var monthEnd = _monthStart.AddMonths(1).AddDays(-1);
+        _occurrences = await CalendarService.GetOccurrencesForUserAsync(_user.UserId, _user.IsAdmin, _monthStart, monthEnd);
+    }
+
+    private async Task PrevMonthAsync()
+    {
+        _monthStart = _monthStart.AddMonths(-1);
+        await LoadMonthAsync();
+    }
+
+    private async Task NextMonthAsync()
+    {
+        _monthStart = _monthStart.AddMonths(1);
+        await LoadMonthAsync();
+    }
+
+    private async Task GoTodayAsync()
+    {
+        _monthStart = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+        await LoadMonthAsync();
+    }
+
+    private async Task CreatePublicEventAsync()
+    {
+        if (_user is null || string.IsNullOrWhiteSpace(_newTitle)) return;
+        await GroupService.CreateGroupOrParishEventAsync(
+            null, _newTitle, _newDescription, _newLocation, _newStart, _newEnd, false,
+            EventCategory.Gemeinde, true, RecurrencePattern.None, null, _user.UserId, _user.IsAdmin);
+        _showNewModal = false;
+        _newTitle = "";
+        _newDescription = "";
+        _toast = "Gemeindetermin angelegt.";
+        await LoadMonthAsync();
+    }
+}

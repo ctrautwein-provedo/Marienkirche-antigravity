@@ -1,0 +1,15 @@
+@inherits LayoutComponentBase
+
+<div class="app-shell">
+    <AuthorizeView>
+        <Authorized>
+            <NavMenu />
+        </Authorized>
+    </AuthorizeView>
+
+    <div class="main-area">
+        <main class="page-container">
+            @Body
+        </main>
+    </div>
+</div>

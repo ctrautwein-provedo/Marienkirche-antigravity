@@ -1,0 +1,155 @@
+@page "/profil"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UserContextService UserContextService
+@inject UserManager<ApplicationUser> UserManager
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+
+<PageTitle>Mein Profil – Gemeindeportal</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Mein Profil &amp; Datenschutz</h1>
+        <p class="page-subtitle">Persönliche Angaben, Sichtbarkeit im Mitgliederverzeichnis und Passwort verwalten.</p>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-success">@_status</div>
+}
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+
+@if (_user is not null)
+{
+    <div class="grid-2">
+        <div class="card">
+            <h2>Persönliche Angaben</h2>
+            <div class="form-group">
+                <label class="form-label">Anzeigename</label>
+                <input class="form-control" @bind="_displayName" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">E-Mail-Adresse</label>
+                <input class="form-control" value="@_user.Email" disabled />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Telefonnummer (optional)</label>
+                <input class="form-control" @bind="_phone" placeholder="z. B. 0151 12345678" />
+            </div>
+            <label class="checkbox-row" style="margin-bottom:0.9rem;">
+                <input type="checkbox" @bind="_phoneVisible" />
+                <span>Telefonnummer für andere Gemeindemitglieder sichtbar machen</span>
+            </label>
+            <div class="form-group">
+                <label class="form-label">Kurzvorstellung / Aufgaben in der Gemeinde</label>
+                <textarea class="form-control" rows="3" @bind="_bio"></textarea>
+            </div>
+            <button type="button" class="btn btn-primary" @onclick="SaveProfileAsync">Profil speichern</button>
+        </div>
+
+        <div class="stack-md">
+            <div class="card">
+                <h2>Rollen &amp; Berechtigungen</h2>
+                <div class="row-wrap">
+                    @foreach (var role in _roles)
+                    {
+                        <span class="badge badge-primary">@role</span>
+                    }
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Passwort ändern</h2>
+                <div class="form-group">
+                    <label class="form-label">Aktuelles Passwort</label>
+                    <input type="password" class="form-control" @bind="_currentPw" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Neues Passwort</label>
+                    <input type="password" class="form-control" @bind="_newPw" />
+                </div>
+                <button type="button" class="btn btn-outline" @onclick="ChangePasswordAsync">Passwort aktualisieren</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private ApplicationUser? _user;
+    private IList<string> _roles = [];
+    private string _displayName = "";
+    private string _phone = "";
+    private bool _phoneVisible;
+    private string _bio = "";
+    private string _currentPw = "";
+    private string _newPw = "";
+    private string? _status;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var ctx = await UserContextService.ResolveAsync(AuthStateProvider);
+        if (ctx is null) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _user = await db.Users.FirstOrDefaultAsync(u => u.Id == ctx.UserId);
+        if (_user is not null)
+        {
+            _displayName = _user.DisplayName;
+            _phone = _user.PhoneNumber ?? "";
+            _phoneVisible = _user.PhoneVisibleToMembers;
+            _bio = _user.Bio ?? "";
+            var identityUser = await UserManager.FindByIdAsync(_user.Id);
+            if (identityUser is not null)
+            {
+                _roles = await UserManager.GetRolesAsync(identityUser);
+            }
+        }
+    }
+
+    private async Task SaveProfileAsync()
+    {
+        _status = null;
+        _error = null;
+        if (_user is null) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var entity = await db.Users.FindAsync(_user.Id);
+        if (entity is null) return;
+
+        entity.DisplayName = string.IsNullOrWhiteSpace(_displayName) ? entity.DisplayName : _displayName.Trim();
+        entity.PhoneNumber = string.IsNullOrWhiteSpace(_phone) ? null : _phone.Trim();
+        entity.PhoneVisibleToMembers = _phoneVisible;
+        entity.Bio = string.IsNullOrWhiteSpace(_bio) ? null : _bio.Trim();
+        await db.SaveChangesAsync();
+
+        _status = "Profil erfolgreich gespeichert.";
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        _status = null;
+        _error = null;
+        if (_user is null) return;
+
+        var identityUser = await UserManager.FindByIdAsync(_user.Id);
+        if (identityUser is null) return;
+
+        var res = await UserManager.ChangePasswordAsync(identityUser, _currentPw, _newPw);
+        if (res.Succeeded)
+        {
+            _currentPw = "";
+            _newPw = "";
+            _status = "Passwort wurde geändert.";
+        }
+        else
+        {
+            _error = string.Join(" ", res.Errors.Select(e => e.Description));
+        }
+    }
+}

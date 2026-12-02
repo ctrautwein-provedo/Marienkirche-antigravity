@@ -1,0 +1,122 @@
+@page "/konto/login"
+@layout AuthLayout
+@inject OAuthProviderStatusService OAuthStatus
+@inject IWebHostEnvironment Env
+@inject IConfiguration Configuration
+
+<PageTitle>Anmelden – Gemeindeportal</PageTitle>
+
+<div class="row-wrap" style="margin-bottom:1.1rem;">
+    <div class="brand-emblem">✝</div>
+    <div>
+        <h1 style="font-size:1.4rem; margin:0;">Willkommen zurück</h1>
+        <div class="brand-subtitle">@(Configuration["Parish:Name"] ?? "Kirchgemeinde")</div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(Error))
+{
+    <div class="alert alert-error">
+        @switch (Error)
+        {
+            case "unconfirmed":
+                <span>Bitte bestätigen Sie zuerst Ihre E-Mail-Adresse über den Bestätigungslink (Double-Opt-In).</span>
+                break;
+            case "inactive":
+                <span>Dieses Konto wurde deaktiviert. Bitte wenden Sie sich an das Gemeindebüro.</span>
+                break;
+            case "locked":
+                <span>Zu viele Anmeldeversuche. Bitte warten Sie einen Moment.</span>
+                break;
+            case "oauth-not-configured":
+                <span>Die OAuth-Anmeldung für <strong>@Provider</strong> ist in dieser lokalen Testumgebung noch ohne Client-Schlüssel konfiguriert. Hinterlegen Sie die Zugangsdaten in <code>appsettings.json</code>, um sie zu aktivieren.</span>
+                break;
+            case "external-no-email":
+                <span>Der externe Anbieter hat keine E-Mail-Adresse übermittelt.</span>
+                break;
+            case "external":
+                <span>Die Anmeldung über den externen Anbieter konnte nicht abgeschlossen werden.</span>
+                break;
+            default:
+                <span>E-Mail-Adresse oder Passwort stimmt nicht.</span>
+                break;
+        }
+    </div>
+}
+
+<form method="post" action="/auth/login">
+    <input type="hidden" name="returnUrl" value="@(ReturnUrl ?? "/")" />
+
+    <div class="form-group">
+        <label class="form-label" for="login-email">E-Mail-Adresse</label>
+        <input id="login-email" name="email" type="email" class="form-control" required value="@Email" placeholder="name@beispiel.de" />
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="login-password">Passwort</label>
+        <input id="login-password" name="password" type="password" class="form-control" required placeholder="••••••••" />
+    </div>
+
+    <label class="checkbox-row" style="margin-bottom:1rem;">
+        <input type="checkbox" name="rememberMe" value="true" checked />
+        <span>Angemeldet bleiben</span>
+    </label>
+
+    <button type="submit" class="btn btn-primary" style="width:100%;">Mit E-Mail anmelden</button>
+</form>
+
+<div style="margin:1.35rem 0; display:flex; align-items:center; gap:0.75rem; color:var(--text-muted); font-size:0.85rem;">
+    <hr style="flex:1; border:none; border-top:1px solid var(--border-soft);" />
+    <span>oder anmelden mit</span>
+    <hr style="flex:1; border:none; border-top:1px solid var(--border-soft);" />
+</div>
+
+<div class="stack-sm">
+    @foreach (var provider in OAuthStatus.Providers)
+    {
+        var href = $"/auth/external/{provider.Scheme}?returnUrl={Uri.EscapeDataString(ReturnUrl ?? "/")}";
+        <a href="@href" class="btn oauth-btn">
+            <span>Mit @provider.DisplayName fortfahren</span>
+            @if (provider.IsConfigured)
+            {
+                <span class="badge badge-success">Aktiv</span>
+            }
+            else
+            {
+                <span class="badge">Konfigurierbar</span>
+            }
+        </a>
+    }
+</div>
+
+<div class="row-between" style="margin-top:1.35rem; font-size:0.92rem;">
+    <span>Neu in der Gemeinde?</span>
+    <a href="/konto/registrieren"><strong>Kostenlos registrieren</strong></a>
+</div>
+
+@if (Env.IsDevelopment())
+{
+    <div class="alert alert-info" style="margin-top:1.25rem; margin-bottom:0; font-size:0.84rem;">
+        <strong>Demo-Zugänge (Passwort: <code>Gemeinde2026!</code>)</strong>
+        <ul style="margin:0.4rem 0 0; padding-left:1.2rem;">
+            <li><code>admin@kirchgemeinde.local</code> (Admin &amp; GD-Planer)</li>
+            <li><code>pfarramt@kirchgemeinde.local</code> (GD-Planer)</li>
+            <li><code>musik@kirchgemeinde.local</code> (Gruppenleiterin)</li>
+            <li><code>mitglied@kirchgemeinde.local</code> (Mitglied &amp; Leiter)</li>
+        </ul>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? Error { get; set; }
+
+    [SupplyParameterFromQuery]
+    public string? Email { get; set; }
+
+    [SupplyParameterFromQuery]
+    public string? Provider { get; set; }
+
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+}

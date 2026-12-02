@@ -1,0 +1,8 @@
+{
+  "name": "Gemeindeportal St. Marien",
+  "short_name": "Gemeinde",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#1F5C4B"
+}

@@ -1,0 +1,182 @@
+using System.Security.Claims;
+using System.Text;
+using GemeindeApp.Core.Authorization;
+using GemeindeApp.Core.Calendar;
+using GemeindeApp.Core.Entities;
+using GemeindeApp.Infrastructure.Services;
+using GemeindeApp.Web.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Identity;
+
+namespace GemeindeApp.Web.Endpoints;
+
+public static class AuthEndpoints
+{
+    public static IEndpointRouteBuilder MapAuthAndCalendarEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapPost("/auth/login", async (
+            HttpContext httpContext,
+            SignInManager<ApplicationUser> signInManager,
+            UserManager<ApplicationUser> userManager) =>
+        {
+            var form = await httpContext.Request.ReadFormAsync();
+            var email = form["email"].ToString().Trim();
+            var password = form["password"].ToString();
+            var rememberMe = form["rememberMe"].ToString() is "true" or "on";
+            var returnUrl = form["returnUrl"].ToString();
+
+            var safeReturnUrl = IsLocalUrl(returnUrl) ? returnUrl : "/";
+
+            if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+            {
+                return Results.Redirect($"/konto/login?error=missing&returnUrl={Uri.EscapeDataString(safeReturnUrl)}");
+            }
+
+            var user = await userManager.FindByEmailAsync(email);
+            if (user is not null)
+            {
+                if (!user.IsActive)
+                {
+                    return Results.Redirect($"/konto/login?error=inactive&email={Uri.EscapeDataString(email)}");
+                }
+
+                if (!await userManager.IsEmailConfirmedAsync(user))
+                {
+                    return Results.Redirect($"/konto/login?error=unconfirmed&email={Uri.EscapeDataString(email)}");
+                }
+            }
+
+            var result = await signInManager.PasswordSignInAsync(email, password, rememberMe, lockoutOnFailure: true);
+            if (result.Succeeded)
+            {
+                return Results.LocalRedirect(safeReturnUrl);
+            }
+
+            if (result.IsLockedOut)
+            {
+                return Results.Redirect($"/konto/login?error=locked&email={Uri.EscapeDataString(email)}");
+            }
+
+            return Results.Redirect($"/konto/login?error=invalid&email={Uri.EscapeDataString(email)}&returnUrl={Uri.EscapeDataString(safeReturnUrl)}");
+        }).DisableAntiforgery();
+
+        app.MapPost("/auth/logout", async (SignInManager<ApplicationUser> signInManager) =>
+        {
+            await signInManager.SignOutAsync();
+            return Results.Redirect("/konto/login");
+        }).DisableAntiforgery();
+
+        app.MapGet("/auth/external/{provider}", (
+            string provider,
+            string? returnUrl,
+            SignInManager<ApplicationUser> signInManager,
+            OAuthProviderStatusService oauthStatus) =>
+        {
+            if (!oauthStatus.IsProviderConfigured(provider))
+            {
+                return Results.Redirect($"/konto/login?error=oauth-not-configured&provider={Uri.EscapeDataString(provider)}");
+            }
+
+            var safeReturn = IsLocalUrl(returnUrl) ? returnUrl! : "/";
+            var redirectUrl = $"/auth/external-callback?returnUrl={Uri.EscapeDataString(safeReturn)}";
+            var props = signInManager.ConfigureExternalAuthenticationProperties(provider, redirectUrl);
+            return Results.Challenge(props, [provider]);
+        });
+
+        app.MapGet("/auth/external-callback", async (
+            string? returnUrl,
+            string? remoteError,
+            SignInManager<ApplicationUser> signInManager,
+            UserManager<ApplicationUser> userManager) =>
+        {
+            var safeReturn = IsLocalUrl(returnUrl) ? returnUrl! : "/";
+            if (!string.IsNullOrEmpty(remoteError))
+            {
+                return Results.Redirect($"/konto/login?error=external");
+            }
+
+            var info = await signInManager.GetExternalLoginInfoAsync();
+            if (info is null)
+            {
+                return Results.Redirect("/konto/login?error=external");
+            }
+
+            var signInResult = await signInManager.ExternalLoginSignInAsync(
+                info.LoginProvider,
+                info.ProviderKey,
+                isPersistent: true,
+                bypassTwoFactor: true);
+
+            if (signInResult.Succeeded)
+            {
+                return Results.LocalRedirect(safeReturn);
+            }
+
+            var email = info.Principal.FindFirstValue(ClaimTypes.Email);
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                return Results.Redirect("/konto/login?error=external-no-email");
+            }
+
+            var user = await userManager.FindByEmailAsync(email);
+            if (user is null)
+            {
+                var name = info.Principal.FindFirstValue(ClaimTypes.Name) ?? email.Split('@')[0];
+                user = new ApplicationUser
+                {
+                    UserName = email,
+                    Email = email,
+                    DisplayName = name,
+                    EmailConfirmed = true,
+                    IsActive = true
+                };
+                var createResult = await userManager.CreateAsync(user);
+                if (!createResult.Succeeded)
+                {
+                    return Results.Redirect("/konto/login?error=external");
+                }
+                await userManager.AddToRoleAsync(user, AppRoles.Benutzer);
+            }
+
+            if (!user.EmailConfirmed)
+            {
+                user.EmailConfirmed = true;
+                await userManager.UpdateAsync(user);
+            }
+
+            await userManager.AddLoginAsync(user, info);
+            await signInManager.SignInAsync(user, isPersistent: true);
+            return Results.LocalRedirect(safeReturn);
+        });
+
+        app.MapGet("/api/kalender/export.ics", async (
+            HttpContext ctx,
+            CalendarQueryService calendarService,
+            IConfiguration config) =>
+        {
+            var userId = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var isAdmin = ctx.User.IsInRole(AppRoles.Admin);
+            var start = DateOnly.FromDateTime(DateTime.Today.AddMonths(-1));
+            var end = DateOnly.FromDateTime(DateTime.Today.AddMonths(9));
+
+            var occurrences = await calendarService.GetOccurrencesForUserAsync(userId, isAdmin, start, end);
+            var parishName = config["Parish:Name"] ?? "Kirchgemeinde";
+            var ics = IcsCalendarBuilder.BuildIcs(parishName, occurrences);
+
+            return Results.File(
+                Encoding.UTF8.GetBytes(ics),
+                "text/calendar; charset=utf-8",
+                "gemeindekalender.ics");
+        }).RequireAuthorization();
+
+        return app;
+    }
+
+    private static bool IsLocalUrl(string? url)
+    {
+        return !string.IsNullOrWhiteSpace(url)
+            && url.StartsWith('/')
+            && !url.StartsWith("//", StringComparison.Ordinal)
+            && !url.StartsWith("/\\", StringComparison.Ordinal);
+    }
+}

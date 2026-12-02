@@ -1,0 +1,447 @@
+@page "/gottesdienste"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@implements IDisposable
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UserContextService UserContextService
+@inject WorshipServiceManager WorshipManager
+@inject GroupService GroupService
+@inject ParishLiveNotifier Notifier
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+
+<PageTitle>Gottesdienste – Gemeindeportal</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Gottesdienste &amp; Dienste</h1>
+        <p class="page-subtitle">Übersicht über Abendmahl, Taufe, Besonderheiten und Verantwortliche. Offene Dienste können direkt übernommen werden.</p>
+    </div>
+    @if (_user?.CanPlanWorship == true)
+    {
+        <button type="button" class="btn btn-primary" @onclick="OpenNewModal">+ Neuer Gottesdienst</button>
+    }
+</div>
+
+@if (!string.IsNullOrEmpty(_toast))
+{
+    <div class="alert alert-success">@_toast</div>
+}
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+
+<div class="stack-md">
+    @foreach (var ws in _services)
+    {
+        <div class="card">
+            <div class="row-between" style="margin-bottom:0.65rem;">
+                <div>
+                    <div class="row-wrap" style="margin-bottom:0.25rem;">
+                        <span class="badge badge-accent">@ws.StartLocal.ToString("ddd, dd.MM.yyyy · HH:mm") Uhr</span>
+                        <span class="badge">📍 @ws.Location</span>
+                        @if (!string.IsNullOrWhiteSpace(ws.LiturgicalDay))
+                        {
+                            <span class="badge badge-gold">@ws.LiturgicalDay</span>
+                        }
+                    </div>
+                    <h2 style="margin:0;">@ws.Title</h2>
+                </div>
+
+                @if (_user?.CanPlanWorship == true)
+                {
+                    <div class="row-wrap">
+                        <button type="button" class="btn btn-outline btn-sm" @onclick="() => OpenEditModal(ws)">Bearbeiten</button>
+                        <button type="button" class="btn btn-danger btn-sm" @onclick="() => DeleteServiceAsync(ws.Id)">Löschen</button>
+                    </div>
+                }
+            </div>
+
+            <div class="row-wrap" style="margin-bottom:0.9rem;">
+                @if (ws.HasCommunion) { <span class="badge badge-primary">🍷 Abendmahl</span> }
+                @if (ws.HasBaptism) { <span class="badge badge-primary">💧 Taufe</span> }
+                @if (ws.IsFamilyService) { <span class="badge badge-gold">👨‍👩‍👧 Familiengottesdienst</span> }
+                @if (ws.HasChurchCoffee) { <span class="badge badge-gold">☕ Kirchenkaffee danach</span> }
+                @if (!string.IsNullOrWhiteSpace(ws.SpecialFeatures)) { <span class="badge">✨ @ws.SpecialFeatures</span> }
+                @if (!string.IsNullOrWhiteSpace(ws.OfferingPurpose)) { <span class="badge">Kollekte: @ws.OfferingPurpose</span> }
+            </div>
+
+            <div class="table-wrap">
+                <table class="parish-table">
+                    <thead>
+                        <tr>
+                            <th>Dienst / Rolle</th>
+                            <th>Verantwortlich</th>
+                            <th>Status</th>
+                            <th>Mitmachen / Aktion</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var slot in ws.Assignments)
+                        {
+                            var isMine = _user is not null && slot.AssignedUserId == _user.UserId;
+                            var isOpen = slot.AssignedUserId is null && slot.AssignedGroupId is null;
+                            <tr>
+                                <td>
+                                    <strong>@slot.DisplayRoleName</strong>
+                                    @if (!string.IsNullOrWhiteSpace(slot.Notes))
+                                    {
+                                        <div style="font-size:0.82rem; color:var(--text-muted);">@slot.Notes</div>
+                                    }
+                                </td>
+                                <td>
+                                    @if (slot.AssignedGroup is not null)
+                                    {
+                                        <a href="/gruppen/@slot.AssignedGroup.Id">🎵 @slot.AssignedGroup.Name</a>
+                                    }
+                                    else if (slot.AssignedUser is not null)
+                                    {
+                                        <span>@slot.AssignedUser.DisplayName</span>
+                                    }
+                                    else
+                                    {
+                                        <span style="color:var(--text-muted);">Noch offen</span>
+                                    }
+                                </td>
+                                <td>
+                                    @switch (slot.Status)
+                                    {
+                                        case AssignmentStatus.Confirmed:
+                                            <span class="badge badge-success">Bestätigt</span>
+                                            break;
+                                        case AssignmentStatus.Assigned:
+                                            <span class="badge badge-gold">Eingeteilt</span>
+                                            break;
+                                        case AssignmentStatus.Declined:
+                                            <span class="badge badge-danger">Abgesagt</span>
+                                            break;
+                                        default:
+                                            <span class="badge">Offen</span>
+                                            break;
+                                    }
+                                </td>
+                                <td>
+                                    @if (isOpen && slot.AllowSelfSignup)
+                                    {
+                                        <button type="button" class="btn btn-primary btn-sm" @onclick="() => SelfSignupAsync(slot.Id)">
+                                            Ich übernehme das
+                                        </button>
+                                    }
+                                    else if (isMine)
+                                    {
+                                        <div class="row-wrap">
+                                            @if (slot.Status != AssignmentStatus.Confirmed)
+                                            {
+                                                <button type="button" class="btn btn-primary btn-sm" @onclick="() => UpdateMyStatusAsync(slot.Id, true)">Zusagen</button>
+                                            }
+                                            <button type="button" class="btn btn-outline btn-sm" @onclick="() => UpdateMyStatusAsync(slot.Id, false)">Absagen</button>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span style="color:var(--text-muted); font-size:0.85rem;">–</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@if (_showModal)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card" style="max-width:780px;">
+            <div class="row-between" style="margin-bottom:1rem;">
+                <h2 style="margin:0;">@(_editServiceId.HasValue ? "Gottesdienst bearbeiten" : "Neuer Gottesdienst")</h2>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="() => _showModal = false">✕</button>
+            </div>
+
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Titel</label>
+                    <input class="form-control" @bind="_fTitle" placeholder="z. B. Gottesdienst mit Abendmahl" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Kirchenjahr / Anlass</label>
+                    <input class="form-control" @bind="_fLiturgical" placeholder="z. B. 1. Sonntag nach Trinitatis" />
+                </div>
+            </div>
+
+            <div class="grid-3">
+                <div class="form-group">
+                    <label class="form-label">Beginn</label>
+                    <input type="datetime-local" class="form-control" @bind="_fStart" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Ende</label>
+                    <input type="datetime-local" class="form-control" @bind="_fEnd" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Ort / Kirche</label>
+                    <input class="form-control" @bind="_fLocation" />
+                </div>
+            </div>
+
+            <div class="row-wrap" style="margin-bottom:0.9rem;">
+                <label class="checkbox-row"><input type="checkbox" @bind="_fCommunion" /> <span>Abendmahl</span></label>
+                <label class="checkbox-row"><input type="checkbox" @bind="_fBaptism" /> <span>Taufe</span></label>
+                <label class="checkbox-row"><input type="checkbox" @bind="_fFamily" /> <span>Familiengottesdienst</span></label>
+                <label class="checkbox-row"><input type="checkbox" @bind="_fCoffee" /> <span>Kirchenkaffee</span></label>
+            </div>
+
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Weitere Besonderheiten</label>
+                    <input class="form-control" @bind="_fSpecial" placeholder="z. B. Konfirmation, Jubelkonfirmation" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Kollektenzweck</label>
+                    <input class="form-control" @bind="_fOffering" />
+                </div>
+            </div>
+
+            <div class="row-between" style="margin:0.75rem 0 0.5rem;">
+                <h3 style="margin:0;">Dienste &amp; Besetzung</h3>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="AddDraftSlot">+ Dienstzeile hinzufügen</button>
+            </div>
+
+            <div class="stack-sm" style="margin-bottom:1.1rem;">
+                @foreach (var slot in _fSlots)
+                {
+                    <div style="border:1px solid var(--border-soft); border-radius:var(--radius-sm); padding:0.65rem; background:var(--bg-warm-tint);">
+                        <div class="grid-3">
+                            <div class="form-group" style="margin:0;">
+                                <label class="form-label">Rolle</label>
+                                <select class="form-control" @bind="slot.RoleType">
+                                    @foreach (var r in Enum.GetValues<ServiceRoleType>())
+                                    {
+                                        <option value="@r">@r</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label class="form-label">Person</label>
+                                <select class="form-control" @bind="slot.UserId">
+                                    <option value="">– offen / keine Person –</option>
+                                    @foreach (var u in _allUsers)
+                                    {
+                                        <option value="@u.Id">@u.DisplayName</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label class="form-label">oder Gruppe (z. B. Musik)</label>
+                                <select class="form-control" @bind="slot.GroupIdString">
+                                    <option value="">– keine Gruppe –</option>
+                                    @foreach (var g in _allGroups)
+                                    {
+                                        <option value="@g.Id">@g.Name</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row-between" style="margin-top:0.5rem;">
+                            <div class="row-wrap" style="flex:1;">
+                                @if (slot.RoleType == ServiceRoleType.Sonstiges)
+                                {
+                                    <input class="form-control" style="max-width:200px;" @bind="slot.CustomTitle" placeholder="Rollenbezeichnung" />
+                                }
+                                <input class="form-control" style="max-width:260px;" @bind="slot.Notes" placeholder="Notiz (z. B. Lesungstext)" />
+                                <label class="checkbox-row">
+                                    <input type="checkbox" @bind="slot.AllowSelfSignup" />
+                                    <span>Selbsteintragung erlauben</span>
+                                </label>
+                            </div>
+                            <button type="button" class="btn btn-danger btn-sm" @onclick="() => _fSlots.Remove(slot)">Entfernen</button>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="row-wrap" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-outline" @onclick="() => _showModal = false">Abbrechen</button>
+                <button type="button" class="btn btn-primary" @onclick="SaveServiceAsync">Gottesdienst speichern</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private sealed class DraftSlot
+    {
+        public ServiceRoleType RoleType { get; set; } = ServiceRoleType.Lektor;
+        public string CustomTitle { get; set; } = "";
+        public string UserId { get; set; } = "";
+        public string GroupIdString { get; set; } = "";
+        public bool AllowSelfSignup { get; set; } = true;
+        public string Notes { get; set; } = "";
+    }
+
+    private CurrentUserContext? _user;
+    private IReadOnlyList<WorshipService> _services = [];
+    private List<ApplicationUser> _allUsers = [];
+    private IReadOnlyList<ParishGroup> _allGroups = [];
+    private string? _toast;
+    private string? _error;
+
+    private bool _showModal;
+    private int? _editServiceId;
+    private string _fTitle = "";
+    private string _fLiturgical = "";
+    private DateTime _fStart = DateTime.Today.AddDays(7).AddHours(10);
+    private DateTime _fEnd = DateTime.Today.AddDays(7).AddHours(11).AddMinutes(15);
+    private string _fLocation = "Marienkirche Leipzig-Stötteritz (Lochmannstr. 1)";
+    private bool _fCommunion;
+    private bool _fBaptism;
+    private bool _fFamily;
+    private bool _fCoffee;
+    private string _fSpecial = "";
+    private string _fOffering = "";
+    private List<DraftSlot> _fSlots = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Notifier.OnTopicChanged += HandleTopicChanged;
+        _user = await UserContextService.ResolveAsync(AuthStateProvider);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _services = await WorshipManager.GetAllServicesAsync();
+        if (_user?.CanPlanWorship == true)
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            _allUsers = await db.Users.Where(u => u.IsActive).OrderBy(u => u.DisplayName).ToListAsync();
+            _allGroups = await GroupService.GetAllGroupsAsync();
+        }
+    }
+
+    private void HandleTopicChanged(string topic)
+    {
+        if (topic != "worship") return;
+        _ = InvokeAsync(async () =>
+        {
+            _services = await WorshipManager.GetAllServicesAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task SelfSignupAsync(int assignmentId)
+    {
+        if (_user is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            await WorshipManager.SelfSignupForSlotAsync(assignmentId, _user.UserId);
+            _toast = "Vielen Dank! Sie sind jetzt für diesen Dienst eingetragen.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task UpdateMyStatusAsync(int assignmentId, bool confirm)
+    {
+        if (_user is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            await WorshipManager.UpdateMyAssignmentStatusAsync(assignmentId, _user.UserId, confirm);
+            _toast = confirm ? "Dienst bestätigt." : "Dienst abgesagt.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void OpenNewModal()
+    {
+        _editServiceId = null;
+        _fTitle = "Sonntagsgottesdienst";
+        _fLiturgical = "";
+        _fStart = DateTime.Today.AddDays(7).AddHours(10);
+        _fEnd = _fStart.AddMinutes(75);
+        _fLocation = "Marienkirche Leipzig-Stötteritz (Lochmannstr. 1)";
+        _fCommunion = false;
+        _fBaptism = false;
+        _fFamily = false;
+        _fCoffee = false;
+        _fSpecial = "";
+        _fOffering = "";
+        _fSlots =
+        [
+            new DraftSlot { RoleType = ServiceRoleType.Pfarrperson, AllowSelfSignup = false },
+            new DraftSlot { RoleType = ServiceRoleType.Kirchner, AllowSelfSignup = true },
+            new DraftSlot { RoleType = ServiceRoleType.Lektor, AllowSelfSignup = true },
+            new DraftSlot { RoleType = ServiceRoleType.Musik, AllowSelfSignup = false }
+        ];
+        _showModal = true;
+    }
+
+    private void OpenEditModal(WorshipService ws)
+    {
+        _editServiceId = ws.Id;
+        _fTitle = ws.Title;
+        _fLiturgical = ws.LiturgicalDay ?? "";
+        _fStart = ws.StartLocal;
+        _fEnd = ws.EndLocal;
+        _fLocation = ws.Location;
+        _fCommunion = ws.HasCommunion;
+        _fBaptism = ws.HasBaptism;
+        _fFamily = ws.IsFamilyService;
+        _fCoffee = ws.HasChurchCoffee;
+        _fSpecial = ws.SpecialFeatures ?? "";
+        _fOffering = ws.OfferingPurpose ?? "";
+        _fSlots = ws.Assignments.Select(a => new DraftSlot
+        {
+            RoleType = a.RoleType,
+            CustomTitle = a.CustomRoleTitle ?? "",
+            UserId = a.AssignedUserId ?? "",
+            GroupIdString = a.AssignedGroupId?.ToString() ?? "",
+            AllowSelfSignup = a.AllowSelfSignup,
+            Notes = a.Notes ?? ""
+        }).ToList();
+        _showModal = true;
+    }
+
+    private void AddDraftSlot() => _fSlots.Add(new DraftSlot());
+
+    private async Task SaveServiceAsync()
+    {
+        if (_user is null || string.IsNullOrWhiteSpace(_fTitle)) return;
+        var inputs = _fSlots.Select(s => new WorshipAssignmentInput(
+            s.RoleType,
+            s.CustomTitle,
+            string.IsNullOrWhiteSpace(s.UserId) ? null : s.UserId,
+            int.TryParse(s.GroupIdString, out var gid) ? gid : null,
+            s.AllowSelfSignup,
+            s.Notes)).ToList();
+
+        await WorshipManager.CreateOrUpdateServiceAsync(
+            _editServiceId, _fTitle, _fLiturgical, _fStart, _fEnd, _fLocation,
+            _fCommunion, _fBaptism, _fFamily, _fCoffee, _fSpecial, _fOffering, null,
+            inputs, _user.CanPlanWorship);
+
+        _showModal = false;
+        _toast = "Gottesdienst gespeichert.";
+        await LoadAsync();
+    }
+
+    private async Task DeleteServiceAsync(int id)
+    {
+        if (_user is null) return;
+        await WorshipManager.DeleteServiceAsync(id, _user.CanPlanWorship);
+        _toast = "Gottesdienst entfernt.";
+        await LoadAsync();
+    }
+
+    public void Dispose()
+    {
+        Notifier.OnTopicChanged -= HandleTopicChanged;
+    }
+}

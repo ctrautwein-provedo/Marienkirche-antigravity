@@ -1,0 +1,125 @@
+using GemeindeApp.Core.Entities;
+using GemeindeApp.Infrastructure.Data;
+using GemeindeApp.Infrastructure.Realtime;
+using GemeindeApp.Infrastructure.Services;
+using GemeindeApp.Web.Components;
+using GemeindeApp.Web.Endpoints;
+using GemeindeApp.Web.Services;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+
+var appDataDir = Path.Combine(builder.Environment.ContentRootPath, "App_Data");
+Directory.CreateDirectory(appDataDir);
+var keysDir = Path.Combine(appDataDir, "DataProtection-Keys");
+Directory.CreateDirectory(keysDir);
+
+builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(keysDir))
+    .SetApplicationName("GemeindeApp");
+
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? "Data Source=App_Data/gemeinde.db";
+
+builder.Services.AddDbContext<ApplicationDbContext>(
+    options => options.UseSqlite(connectionString),
+    contextLifetime: ServiceLifetime.Scoped,
+    optionsLifetime: ServiceLifetime.Singleton);
+
+builder.Services.AddDbContextFactory<ApplicationDbContext>(
+    options => options.UseSqlite(connectionString));
+
+builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
+{
+    options.SignIn.RequireConfirmedAccount = true;
+    options.User.RequireUniqueEmail = true;
+    options.Password.RequiredLength = 8;
+    options.Password.RequireNonAlphanumeric = false;
+    options.Password.RequireUppercase = true;
+    options.Password.RequireLowercase = true;
+    options.Password.RequireDigit = true;
+})
+.AddEntityFrameworkStores<ApplicationDbContext>()
+.AddDefaultTokenProviders();
+
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/konto/login";
+    options.AccessDeniedPath = "/konto/zugriff-verweigert";
+    options.SlidingExpiration = true;
+    options.ExpireTimeSpan = TimeSpan.FromDays(14);
+});
+
+var authBuilder = builder.Services.AddAuthentication();
+
+var googleId = builder.Configuration["Authentication:Google:ClientId"];
+var googleSecret = builder.Configuration["Authentication:Google:ClientSecret"];
+if (OAuthProviderStatusService.HasValidCredentials(googleId, googleSecret))
+{
+    authBuilder.AddGoogle(options =>
+    {
+        options.ClientId = googleId!;
+        options.ClientSecret = googleSecret!;
+    });
+}
+
+var msId = builder.Configuration["Authentication:Microsoft:ClientId"];
+var msSecret = builder.Configuration["Authentication:Microsoft:ClientSecret"];
+if (OAuthProviderStatusService.HasValidCredentials(msId, msSecret))
+{
+    authBuilder.AddMicrosoftAccount(options =>
+    {
+        options.ClientId = msId!;
+        options.ClientSecret = msSecret!;
+    });
+}
+
+var fbId = builder.Configuration["Authentication:Facebook:AppId"];
+var fbSecret = builder.Configuration["Authentication:Facebook:AppSecret"];
+if (OAuthProviderStatusService.HasValidCredentials(fbId, fbSecret))
+{
+    authBuilder.AddFacebook(options =>
+    {
+        options.AppId = fbId!;
+        options.AppSecret = fbSecret!;
+    });
+}
+
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddAuthorization();
+builder.Services.AddRazorComponents()
+    .AddInteractiveServerComponents();
+
+builder.Services.AddSingleton<ParishLiveNotifier>();
+builder.Services.AddSingleton<OAuthProviderStatusService>();
+builder.Services.AddScoped<UserContextService>();
+builder.Services.AddScoped<EmailNotificationService>();
+builder.Services.AddScoped<InvitationService>();
+builder.Services.AddScoped<GroupService>();
+builder.Services.AddScoped<WorshipServiceManager>();
+builder.Services.AddScoped<CalendarQueryService>();
+builder.Services.AddScoped<WikiService>();
+builder.Services.AddScoped<ChatService>();
+
+var app = builder.Build();
+
+await DbSeeder.SeedAsync(app.Services);
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Error", createScopeForErrors: true);
+    app.UseHsts();
+}
+
+app.UseStaticFiles();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseAntiforgery();
+
+app.MapAuthAndCalendarEndpoints();
+app.MapRazorComponents<App>()
+    .AddInteractiveServerRenderMode();
+
+app.Run();

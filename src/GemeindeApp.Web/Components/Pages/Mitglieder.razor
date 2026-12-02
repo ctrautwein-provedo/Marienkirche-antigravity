@@ -1,0 +1,75 @@
+@page "/mitglieder"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UserContextService UserContextService
+@inject ChatService ChatService
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject NavigationManager Navigation
+
+<PageTitle>Mitgliederverzeichnis – Gemeindeportal</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Mitgliederverzeichnis</h1>
+        <p class="page-subtitle">Kontaktdaten erscheinen nur gemäß den persönlichen Datenschutzeinstellungen.</p>
+    </div>
+</div>
+
+<div class="form-group" style="max-width:360px; margin-bottom:1.25rem;">
+    <input class="form-control" @bind="_search" @bind:event="oninput" placeholder="Nach Name suchen…" />
+</div>
+
+<div class="grid-3">
+    @foreach (var member in FilteredMembers)
+    {
+        <div class="card stack-sm">
+            <div class="row-wrap">
+                <div class="avatar-circle">@member.DisplayName.FirstOrDefault('M')</div>
+                <div>
+                    <strong style="display:block;">@member.DisplayName</strong>
+                    <span style="font-size:0.82rem; color:var(--text-muted);">@member.Email</span>
+                </div>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(member.Bio))
+            {
+                <p style="margin:0; font-size:0.88rem; color:var(--text-muted);">@member.Bio</p>
+            }
+            @if (member.PhoneVisibleToMembers && !string.IsNullOrWhiteSpace(member.PhoneNumber))
+            {
+                <div style="font-size:0.86rem;">📞 @member.PhoneNumber</div>
+            }
+            @if (_user is not null && member.Id != _user.UserId)
+            {
+                <button type="button" class="btn btn-outline btn-sm" style="margin-top:auto;" @onclick="() => MessageMemberAsync(member.Id)">
+                    💬 Direktnachricht
+                </button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private CurrentUserContext? _user;
+    private List<ApplicationUser> _members = [];
+    private string _search = "";
+
+    private IEnumerable<ApplicationUser> FilteredMembers =>
+        string.IsNullOrWhiteSpace(_search)
+            ? _members
+            : _members.Where(m => m.DisplayName.Contains(_search, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _user = await UserContextService.ResolveAsync(AuthStateProvider);
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _members = await db.Users.Where(u => u.IsActive).OrderBy(u => u.DisplayName).ToListAsync();
+    }
+
+    private async Task MessageMemberAsync(string otherId)
+    {
+        if (_user is null) return;
+        var ch = await ChatService.GetOrCreateDirectMessageAsync(_user.UserId, otherId);
+        Navigation.NavigateTo($"/chat/{ch.Id}");
+    }
+}

@@ -1,0 +1,175 @@
+using GemeindeApp.Core.Entities;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+namespace GemeindeApp.Infrastructure.Data;
+
+public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
+{
+    public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
+        : base(options)
+    {
+    }
+
+    public DbSet<UserInvitation> UserInvitations => Set<UserInvitation>();
+    public DbSet<OutboxEmail> OutboxEmails => Set<OutboxEmail>();
+    public DbSet<ParishGroup> ParishGroups => Set<ParishGroup>();
+    public DbSet<GroupMembership> GroupMemberships => Set<GroupMembership>();
+    public DbSet<CalendarEvent> CalendarEvents => Set<CalendarEvent>();
+    public DbSet<EventRsvp> EventRsvps => Set<EventRsvp>();
+    public DbSet<WorshipService> WorshipServices => Set<WorshipService>();
+    public DbSet<ServiceAssignment> ServiceAssignments => Set<ServiceAssignment>();
+    public DbSet<WikiPage> WikiPages => Set<WikiPage>();
+    public DbSet<WikiRevision> WikiRevisions => Set<WikiRevision>();
+    public DbSet<WikiBuffetItem> WikiBuffetItems => Set<WikiBuffetItem>();
+    public DbSet<ChatChannel> ChatChannels => Set<ChatChannel>();
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+    public DbSet<ChatReadReceipt> ChatReadReceipts => Set<ChatReadReceipt>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+
+        builder.Entity<UserInvitation>(entity =>
+        {
+            entity.HasIndex(x => x.Token).IsUnique();
+            entity.HasOne(x => x.TargetGroup)
+                .WithMany()
+                .HasForeignKey(x => x.TargetGroupId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.InvitedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.InvitedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<GroupMembership>(entity =>
+        {
+            entity.HasIndex(x => new { x.GroupId, x.UserId }).IsUnique();
+            entity.HasOne(x => x.Group)
+                .WithMany(g => g.Memberships)
+                .HasForeignKey(x => x.GroupId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CalendarEvent>(entity =>
+        {
+            entity.HasOne(x => x.Group)
+                .WithMany(g => g.Events)
+                .HasForeignKey(x => x.GroupId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.CreatedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.CreatedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<EventRsvp>(entity =>
+        {
+            entity.HasIndex(x => new { x.CalendarEventId, x.OccurrenceDate, x.UserId }).IsUnique();
+            entity.HasOne(x => x.CalendarEvent)
+                .WithMany(e => e.Rsvps)
+                .HasForeignKey(x => x.CalendarEventId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ServiceAssignment>(entity =>
+        {
+            entity.HasOne(x => x.WorshipService)
+                .WithMany(s => s.Assignments)
+                .HasForeignKey(x => x.WorshipServiceId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.AssignedUser)
+                .WithMany()
+                .HasForeignKey(x => x.AssignedUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.AssignedGroup)
+                .WithMany()
+                .HasForeignKey(x => x.AssignedGroupId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<WikiPage>(entity =>
+        {
+            entity.HasIndex(x => x.Slug).IsUnique();
+            entity.HasOne(x => x.Group)
+                .WithMany(g => g.WikiPages)
+                .HasForeignKey(x => x.GroupId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.UpdatedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.UpdatedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<WikiRevision>(entity =>
+        {
+            entity.HasOne(x => x.WikiPage)
+                .WithMany(p => p.Revisions)
+                .HasForeignKey(x => x.WikiPageId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.EditedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.EditedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<WikiBuffetItem>(entity =>
+        {
+            entity.HasOne(x => x.WikiPage)
+                .WithMany(p => p.BuffetItems)
+                .HasForeignKey(x => x.WikiPageId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.ClaimedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.ClaimedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<ChatChannel>(entity =>
+        {
+            entity.HasIndex(x => x.Slug).IsUnique();
+            entity.HasOne(x => x.Group)
+                .WithMany(g => g.ChatChannels)
+                .HasForeignKey(x => x.GroupId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ChatMessage>(entity =>
+        {
+            entity.HasOne(x => x.Channel)
+                .WithMany(c => c.Messages)
+                .HasForeignKey(x => x.ChannelId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.SenderUser)
+                .WithMany()
+                .HasForeignKey(x => x.SenderUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.ReplyToMessage)
+                .WithMany()
+                .HasForeignKey(x => x.ReplyToMessageId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<ChatReadReceipt>(entity =>
+        {
+            entity.HasIndex(x => new { x.ChannelId, x.UserId }).IsUnique();
+            entity.HasOne(x => x.Channel)
+                .WithMany(c => c.ReadReceipts)
+                .HasForeignKey(x => x.ChannelId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+}
