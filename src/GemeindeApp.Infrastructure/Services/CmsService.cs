@@ -28,7 +28,7 @@ public sealed record PublicGroupDto(
     string Description,
     string? RegularScheduleText,
     string? MeetingPlace,
-    bool IsOpen);
+    GroupJoinMode JoinMode);
 
 public sealed partial class CmsService
 {
@@ -205,7 +205,7 @@ public sealed partial class CmsService
                 g.Description,
                 g.RegularScheduleText,
                 g.MeetingPlace,
-                g.IsOpen))
+                g.JoinMode))
             .ToListAsync(ct);
     }
 

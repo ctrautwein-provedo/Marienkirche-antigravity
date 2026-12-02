@@ -165,8 +165,14 @@
                                 <div class="card stack-sm">
                                     <div class="row-between">
                                         <span class="badge badge-primary">@grp.Category</span>
-                                        <span class="badge @(grp.IsOpen ? "badge-success" : "badge-gold")">
-                                            @(grp.IsOpen ? "Offen für alle" : "Mitmachen nach Absprache")
+                                        <span class="badge @(grp.JoinMode == GroupJoinMode.Open ? "badge-success" : grp.JoinMode == GroupJoinMode.RequestToJoin ? "badge-gold" : "badge-accent")">
+                                            @(grp.JoinMode switch
+                                            {
+                                                GroupJoinMode.Open => "Offen für alle",
+                                                GroupJoinMode.RequestToJoin => "Mitmachen auf Anfrage",
+                                                GroupJoinMode.InviteOnly => "Nur auf Einladung",
+                                                _ => "Nach Absprache"
+                                            })
                                         </span>
                                     </div>
                                     <h3 style="margin:0;">@grp.Name</h3>

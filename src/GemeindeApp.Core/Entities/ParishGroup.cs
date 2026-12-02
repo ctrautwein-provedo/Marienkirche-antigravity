@@ -21,6 +21,13 @@ public enum MembershipStatus
     Pending = 1
 }
 
+public enum GroupJoinMode
+{
+    Open = 0,
+    RequestToJoin = 1,
+    InviteOnly = 2
+}
+
 public class ParishGroup
 {
     public int Id { get; set; }
@@ -28,6 +35,7 @@ public class ParishGroup
     public string Description { get; set; } = string.Empty;
     public GroupCategory Category { get; set; } = GroupCategory.Gemeindeleben;
     public bool IsOpen { get; set; } = true;
+    public GroupJoinMode JoinMode { get; set; } = GroupJoinMode.Open;
     public string? RegularScheduleText { get; set; }
     public string? MeetingPlace { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

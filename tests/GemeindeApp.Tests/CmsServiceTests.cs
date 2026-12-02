@@ -71,7 +71,7 @@ public class CmsServiceTests
 
         var notifier = new ParishLiveNotifier();
         var groupSvc = new GroupService(factory, notifier);
-        var posaunen = await groupSvc.CreateGroupAsync("Posaunenchor Stötteritz", "Musik", GroupCategory.Musik, false, null, null, pastor.Id, isAdmin: true);
+        var posaunen = await groupSvc.CreateGroupAsync("Posaunenchor Stötteritz", "Musik", GroupCategory.Musik, GroupJoinMode.RequestToJoin, null, null, pastor.Id, isAdmin: true);
 
         var worshipMgr = new WorshipServiceManager(factory, notifier);
         await worshipMgr.CreateOrUpdateServiceAsync(

@@ -23,8 +23,14 @@ else
             <div class="row-wrap" style="margin-bottom:0.4rem;">
                 <a href="/gruppen" style="font-size:0.9rem;">← Alle Gruppen</a>
                 <span class="badge badge-primary">@_group.Category</span>
-                <span class="badge @(_group.IsOpen ? "badge-success" : "badge-gold")">
-                    @(_group.IsOpen ? "Offene Gruppe" : "Geschlossene Gruppe")
+                <span class="badge @(_group.JoinMode == GroupJoinMode.Open ? "badge-success" : _group.JoinMode == GroupJoinMode.RequestToJoin ? "badge-gold" : "badge-accent")">
+                    @(_group.JoinMode switch
+                    {
+                        GroupJoinMode.Open => "Offene Gruppe",
+                        GroupJoinMode.RequestToJoin => "Auf Beitrittsanfrage",
+                        GroupJoinMode.InviteOnly => "Nur auf Einladung",
+                        _ => "Geschlossene Gruppe"
+                    })
                 </span>
             </div>
             <h1>@_group.Name</h1>
@@ -42,9 +48,16 @@ else
             }
             @if (_myMembership is null)
             {
-                <button type="button" class="btn btn-primary" @onclick="JoinAsync">
-                    @(_group.IsOpen ? "Beitreten" : "Beitritt anfragen")
-                </button>
+                @if (_group.JoinMode == GroupJoinMode.InviteOnly)
+                {
+                    <span class="badge" style="color:var(--text-muted);">🔒 Nur auf Einladung</span>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-primary" @onclick="JoinAsync">
+                        @(_group.JoinMode == GroupJoinMode.Open ? "Beitreten" : "Beitritt anfragen")
+                    </button>
+                }
             }
             else if (_myMembership.Status == MembershipStatus.Active)
             {
@@ -438,10 +451,14 @@ else
                     <input class="form-control" @bind="_editPlace" />
                 </div>
             </div>
-            <label class="checkbox-row" style="margin-bottom:1rem;">
-                <input type="checkbox" @bind="_editIsOpen" />
-                <span>Offene Gruppe</span>
-            </label>
+            <div class="form-group">
+                <label class="form-label">Beitrittsmodus</label>
+                <select class="form-control" @bind="_editJoinMode">
+                    <option value="@GroupJoinMode.Open">Offen für alle (direkter Beitritt)</option>
+                    <option value="@GroupJoinMode.RequestToJoin">Auf Beitrittsanfrage (Bestätigung durch Gruppenleitung)</option>
+                    <option value="@GroupJoinMode.InviteOnly">Nur auf Einladung (keine Beitrittsanfrage möglich)</option>
+                </select>
+            </div>
             <div class="row-wrap" style="justify-content:flex-end;">
                 <button type="button" class="btn btn-outline" @onclick="() => _showEditModal = false">Abbrechen</button>
                 <button type="button" class="btn btn-primary" @onclick="SaveGroupEditAsync">Speichern</button>
@@ -489,7 +506,7 @@ else
     private GroupCategory _editCategory;
     private string _editSchedule = "";
     private string _editPlace = "";
-    private bool _editIsOpen;
+    private GroupJoinMode _editJoinMode;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -662,14 +679,14 @@ else
         _editCategory = _group.Category;
         _editSchedule = _group.RegularScheduleText ?? "";
         _editPlace = _group.MeetingPlace ?? "";
-        _editIsOpen = _group.IsOpen;
+        _editJoinMode = _group.JoinMode;
         _showEditModal = true;
     }
 
     private async Task SaveGroupEditAsync()
     {
         if (_user is null || _group is null) return;
-        await GroupService.UpdateGroupAsync(Id, _editName, _editDescription, _editCategory, _editIsOpen, _editSchedule, _editPlace, _user.UserId, _user.IsAdmin);
+        await GroupService.UpdateGroupAsync(Id, _editName, _editDescription, _editCategory, _editJoinMode, _editSchedule, _editPlace, _user.UserId, _user.IsAdmin);
         _showEditModal = false;
         _toast = "Gruppendaten aktualisiert.";
         await LoadGroupAsync();

@@ -69,7 +69,7 @@ public sealed class GroupService
         string name,
         string description,
         GroupCategory category,
-        bool isOpen,
+        GroupJoinMode joinMode,
         string? regularScheduleText,
         string? meetingPlace,
         string creatorUserId,
@@ -87,7 +87,8 @@ public sealed class GroupService
             Name = name.Trim(),
             Description = description.Trim(),
             Category = category,
-            IsOpen = isOpen,
+            JoinMode = joinMode,
+            IsOpen = joinMode == GroupJoinMode.Open,
             RegularScheduleText = regularScheduleText?.Trim(),
             MeetingPlace = meetingPlace?.Trim(),
             CreatedAt = DateTime.UtcNow
@@ -123,7 +124,7 @@ public sealed class GroupService
         string name,
         string description,
         GroupCategory category,
-        bool isOpen,
+        GroupJoinMode joinMode,
         string? regularScheduleText,
         string? meetingPlace,
         string actorUserId,
@@ -142,7 +143,8 @@ public sealed class GroupService
         group.Name = name.Trim();
         group.Description = description.Trim();
         group.Category = category;
-        group.IsOpen = isOpen;
+        group.JoinMode = joinMode;
+        group.IsOpen = joinMode == GroupJoinMode.Open;
         group.RegularScheduleText = regularScheduleText?.Trim();
         group.MeetingPlace = meetingPlace?.Trim();
 
@@ -170,7 +172,12 @@ public sealed class GroupService
             return existing.Status;
         }
 
-        var status = group.IsOpen ? MembershipStatus.Active : MembershipStatus.Pending;
+        if (group.JoinMode == GroupJoinMode.InviteOnly)
+        {
+            throw new InvalidOperationException("Diese Gruppe ist nur auf Einladung zugänglich. Beitrittsanfragen sind nicht möglich.");
+        }
+
+        var status = group.JoinMode == GroupJoinMode.Open ? MembershipStatus.Active : MembershipStatus.Pending;
         db.GroupMemberships.Add(new GroupMembership
         {
             GroupId = groupId,

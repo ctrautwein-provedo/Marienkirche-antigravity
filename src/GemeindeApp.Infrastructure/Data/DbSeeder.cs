@@ -21,6 +21,7 @@ public static class DbSeeder
         await db.Database.EnsureCreatedAsync();
         await CmsSchemaUpgrader.EnsureCmsTablesAsync(db);
         await KirchenvorstandSchemaUpgrader.EnsureSchemaAsync(db);
+        await GroupSchemaUpgrader.EnsureSchemaAsync(db);
 
         foreach (var role in AppRoles.All)
         {
@@ -113,6 +114,7 @@ public static class DbSeeder
             Description = "Etwa 25 Sängerinnen und Sänger gestalten Liedsätze, Choräle, Motetten, Kanons sowie kleinere Kantaten, Messen und das traditionelle Adventskonzert.",
             Category = GroupCategory.Musik,
             IsOpen = false,
+            JoinMode = GroupJoinMode.RequestToJoin,
             RegularScheduleText = "Mittwochs, 19:30 – 21:00 Uhr (außer Sommerferien)",
             MeetingPlace = "Pfarrhaus, Dorstigstraße 5"
         };
@@ -123,6 +125,7 @@ public static class DbSeeder
             Description = "Bläserinnen und Bläser jeden Alters aus Stötteritz, Thonberg und weiteren Leipziger Gemeinden. Repertoire: Choräle, Intraden, Gospel, Swing und Volkslieder; ca. 15 Gottesdienste im Jahr.",
             Category = GroupCategory.Musik,
             IsOpen = false,
+            JoinMode = GroupJoinMode.RequestToJoin,
             RegularScheduleText = "Montags, 18:00 – 19:30 Uhr (außer Sommerferien)",
             MeetingPlace = "Pfarrhaus, Dorstigstraße 5"
         };
@@ -133,6 +136,7 @@ public static class DbSeeder
             Description = "Kinderchor für Vorschulkinder sowie Kinder der 1. bis 6. Klasse. Stimmbildung, Kinderlieder, Gottesdienstauftritte und ein jährliches Sommer-Musical.",
             Category = GroupCategory.Musik,
             IsOpen = true,
+            JoinMode = GroupJoinMode.Open,
             RegularScheduleText = "Montags, 16:00 – 16:30 Uhr (außer in den Ferien)",
             MeetingPlace = "Pfarrhaus, Dorstigstraße 5"
         };
@@ -143,6 +147,7 @@ public static class DbSeeder
             Description = "Die junge Band der Marienkirchgemeinde (seit 2019) für moderne Pop- und Rockmusik in Gottesdiensten, bei Gemeindefesten und Konzerten.",
             Category = GroupCategory.Musik,
             IsOpen = false,
+            JoinMode = GroupJoinMode.RequestToJoin,
             RegularScheduleText = "Donnerstags, 19:30 – 21:00 Uhr",
             MeetingPlace = "Gemeindehaus, Dorstigstraße 5"
         };
@@ -153,6 +158,7 @@ public static class DbSeeder
             Description = "Kammermusikalisches Ensemble unter Leitung von Christiane Oertel zur Mitgestaltung von Gottesdiensten und Konzerten.",
             Category = GroupCategory.Musik,
             IsOpen = false,
+            JoinMode = GroupJoinMode.InviteOnly,
             RegularScheduleText = "Nach Vereinbarung",
             MeetingPlace = "Pfarrhaus, Dorstigstraße 5"
         };

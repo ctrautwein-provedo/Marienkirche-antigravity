@@ -20,7 +20,7 @@ public class WikiAndChatIsolationTests
         var wikiSvc = new WikiService(factory, notifier);
         var chatSvc = new ChatService(factory, notifier);
 
-        var posaunen = await groupSvc.CreateGroupAsync("Posaunenchor", "Bläser", GroupCategory.Musik, isOpen: false, null, null, leader.Id, isAdmin: true);
+        var posaunen = await groupSvc.CreateGroupAsync("Posaunenchor", "Bläser", GroupCategory.Musik, GroupJoinMode.RequestToJoin, null, null, leader.Id, isAdmin: true);
         var page = await wikiSvc.CreatePageAsync("Interner Notenplan", "Musik", "Streng vertraulich", posaunen.Id, enableBuffetList: true, "Aufbau", leader.Id, isAdmin: false);
 
         // Non-member cannot read group wiki

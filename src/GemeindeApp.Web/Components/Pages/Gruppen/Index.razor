@@ -47,8 +47,14 @@
             <div class="row-between">
                 <div class="row-wrap">
                     <span class="badge badge-primary">@group.Category</span>
-                    <span class="badge @(group.IsOpen ? "badge-success" : "badge-gold")">
-                        @(group.IsOpen ? "Offen für alle" : "Auf Anfrage / Einladung")
+                    <span class="badge @(group.JoinMode == GroupJoinMode.Open ? "badge-success" : group.JoinMode == GroupJoinMode.RequestToJoin ? "badge-gold" : "badge-accent")">
+                        @(group.JoinMode switch
+                        {
+                            GroupJoinMode.Open => "Offen für alle",
+                            GroupJoinMode.RequestToJoin => "Auf Beitrittsanfrage",
+                            GroupJoinMode.InviteOnly => "Nur auf Einladung",
+                            _ => "Nach Absprache"
+                        })
                     </span>
                 </div>
                 <span style="font-size:0.84rem; color:var(--text-muted);">@activeCount Mitglieder</span>
@@ -76,9 +82,16 @@
 
                 @if (membership is null)
                 {
-                    <button type="button" class="btn btn-primary btn-sm" @onclick="() => JoinAsync(group.Id)">
-                        @(group.IsOpen ? "Beitreten" : "Beitritt anfragen")
-                    </button>
+                    @if (group.JoinMode == GroupJoinMode.InviteOnly)
+                    {
+                        <span class="badge" style="color:var(--text-muted);">🔒 Nur auf Einladung</span>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-primary btn-sm" @onclick="() => JoinAsync(group.Id)">
+                            @(group.JoinMode == GroupJoinMode.Open ? "Beitreten" : "Beitritt anfragen")
+                        </button>
+                    }
                 }
                 else if (membership.Status == MembershipStatus.Pending)
                 {
@@ -130,10 +143,14 @@
                     <input class="form-control" @bind="_newPlace" placeholder="z. B. Gemeindesaal" />
                 </div>
             </div>
-            <label class="checkbox-row" style="margin-bottom:1rem;">
-                <input type="checkbox" @bind="_newIsOpen" />
-                <span>Offene Gruppe (jedes Gemeindemitglied kann direkt beitreten)</span>
-            </label>
+            <div class="form-group">
+                <label class="form-label">Beitrittsmodus</label>
+                <select class="form-control" @bind="_newJoinMode">
+                    <option value="@GroupJoinMode.Open">Offen für alle (direkter Beitritt)</option>
+                    <option value="@GroupJoinMode.RequestToJoin">Auf Beitrittsanfrage (Bestätigung durch Gruppenleitung)</option>
+                    <option value="@GroupJoinMode.InviteOnly">Nur auf Einladung (keine Beitrittsanfrage möglich)</option>
+                </select>
+            </div>
             <div class="row-wrap" style="justify-content:flex-end;">
                 <button type="button" class="btn btn-outline" @onclick="() => _showCreate = false">Abbrechen</button>
                 <button type="button" class="btn btn-primary" @onclick="CreateGroupAsync">Gruppe erstellen</button>
@@ -155,7 +172,7 @@
     private GroupCategory _newCategory = GroupCategory.Gemeindeleben;
     private string _newSchedule = "";
     private string _newPlace = "";
-    private bool _newIsOpen = true;
+    private GroupJoinMode _newJoinMode = GroupJoinMode.Open;
 
     private IEnumerable<ParishGroup> FilteredGroups =>
         _selectedCategory is null ? _groups : _groups.Where(g => g.Category == _selectedCategory);
@@ -205,12 +222,13 @@
                 _error = "Bitte einen Gruppennamen angeben.";
                 return;
             }
-            await GroupService.CreateGroupAsync(_newName, _newDescription, _newCategory, _newIsOpen, _newSchedule, _newPlace, _user.UserId, _user.IsAdmin);
+            await GroupService.CreateGroupAsync(_newName, _newDescription, _newCategory, _newJoinMode, _newSchedule, _newPlace, _user.UserId, _user.IsAdmin);
             _showCreate = false;
             _newName = "";
             _newDescription = "";
             _newSchedule = "";
             _newPlace = "";
+            _newJoinMode = GroupJoinMode.Open;
             _toast = "Neue Gruppe inklusive Gruppen-Chat erstellt.";
             await LoadAsync();
         }
