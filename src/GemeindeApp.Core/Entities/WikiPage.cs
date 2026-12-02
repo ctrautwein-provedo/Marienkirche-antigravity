@@ -9,6 +9,7 @@ public class WikiPage
     public string MarkdownContent { get; set; } = string.Empty;
     public int? GroupId { get; set; }
     public ParishGroup? Group { get; set; }
+    public bool IsKirchenvorstandOnly { get; set; }
     public bool EnableBuffetList { get; set; }
     public string? BuffetTitle { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

@@ -14,12 +14,30 @@
         <h1>Gemeinde-Wiki &amp; Mitbringlisten</h1>
         <p class="page-subtitle">Schnelle Zusammenarbeit für Buffets, Abläufe, Checklisten und Gruppen-Infos.</p>
     </div>
-    <button type="button" class="btn btn-primary" @onclick="() => _showNew = true">+ Neue Wiki-Seite</button>
+    <button type="button" class="btn btn-primary" @onclick="OpenNewModal">+ Neue Wiki-Seite</button>
 </div>
 
 @if (!string.IsNullOrEmpty(_error))
 {
     <div class="alert alert-error">@_error</div>
+}
+
+@if (_user?.CanAccessKirchenvorstand == true)
+{
+    var kvCount = _pages.Count(p => p.IsKirchenvorstandOnly);
+    var parishCount = _pages.Count - kvCount;
+    <div class="tabs">
+        <button type="button" class="tab-btn @(_tab == "all" ? "active" : "")" @onclick='() => _tab = "all"'>Alle (@_pages.Count)</button>
+        <button type="button" class="tab-btn @(_tab == "parish" ? "active" : "")" @onclick='() => _tab = "parish"'>Gemeinde &amp; Gruppen (@parishCount)</button>
+        <button type="button" class="tab-btn @(_tab == "kirchenvorstand" ? "active" : "")" @onclick='() => _tab = "kirchenvorstand"'>🔐 Kirchenvorstand (@kvCount)</button>
+    </div>
+
+    @if (_tab == "kirchenvorstand")
+    {
+        <div class="alert alert-info">
+            Dieser Bereich ist <strong>ausschließlich für Mitglieder des Kirchenvorstands</strong> (und Admins) sichtbar.
+        </div>
+    }
 }
 
 <div class="form-group" style="max-width:380px; margin-bottom:1.25rem;">
@@ -34,7 +52,11 @@
             <div class="row-between">
                 <div class="row-wrap">
                     <span class="badge badge-primary">@item.Category</span>
-                    @if (item.Group is not null)
+                    @if (item.IsKirchenvorstandOnly)
+                    {
+                        <span class="badge badge-accent">🔐 Nur Kirchenvorstand</span>
+                    }
+                    else if (item.Group is not null)
                     {
                         <span class="badge">Gruppe: @item.Group.Name</span>
                     }
@@ -79,6 +101,10 @@
                     <label class="form-label">Sichtbarkeit</label>
                     <select class="form-control" @bind="_newGroupIdString">
                         <option value="">Ganze Gemeinde</option>
+                        @if (_user?.CanAccessKirchenvorstand == true)
+                        {
+                            <option value="kv">🔐 Ausschließlich Kirchenvorstand</option>
+                        }
                         @foreach (var g in _myGroups)
                         {
                             <option value="@g.Id">Nur Gruppe: @g.Name</option>
@@ -110,9 +136,13 @@
 }
 
 @code {
+    [SupplyParameterFromQuery(Name = "bereich")]
+    public string? Bereich { get; set; }
+
     private CurrentUserContext? _user;
     private IReadOnlyList<WikiPage> _pages = [];
     private List<ParishGroup> _myGroups = [];
+    private string _tab = "all";
     private string _search = "";
     private string? _error;
 
@@ -124,22 +154,69 @@
     private bool _newEnableBuffet;
     private string _newBuffetTitle = "Mitbring- & Helferliste";
 
-    private IEnumerable<WikiPage> FilteredPages =>
-        string.IsNullOrWhiteSpace(_search)
-            ? _pages
-            : _pages.Where(p => p.Title.Contains(_search, StringComparison.OrdinalIgnoreCase)
-                             || p.Category.Contains(_search, StringComparison.OrdinalIgnoreCase));
+    private IEnumerable<WikiPage> FilteredPages
+    {
+        get
+        {
+            IEnumerable<WikiPage> query = _tab switch
+            {
+                "kirchenvorstand" => _pages.Where(p => p.IsKirchenvorstandOnly),
+                "parish" => _pages.Where(p => !p.IsKirchenvorstandOnly),
+                _ => _pages
+            };
+
+            if (!string.IsNullOrWhiteSpace(_search))
+            {
+                query = query.Where(p => p.Title.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                                      || p.Category.Contains(_search, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return query;
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (string.Equals(Bereich, "kirchenvorstand", StringComparison.OrdinalIgnoreCase))
+        {
+            _tab = "kirchenvorstand";
+        }
+        else if (string.Equals(Bereich, "gemeinde", StringComparison.OrdinalIgnoreCase))
+        {
+            _tab = "parish";
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
         _user = await UserContextService.ResolveAsync(AuthStateProvider);
         if (_user is null) return;
 
-        _pages = await WikiService.GetAccessiblePagesAsync(_user.UserId, _user.IsAdmin);
+        if (!_user.CanAccessKirchenvorstand && _tab == "kirchenvorstand")
+        {
+            _tab = "all";
+        }
+
+        _pages = await WikiService.GetAccessiblePagesAsync(_user.UserId, _user.IsAdmin, _user.CanAccessKirchenvorstand);
         var allGroups = await GroupService.GetAllGroupsAsync();
         _myGroups = allGroups
             .Where(g => _user.IsAdmin || g.Memberships.Any(m => m.UserId == _user.UserId && m.Status == MembershipStatus.Active))
             .ToList();
+    }
+
+    private void OpenNewModal()
+    {
+        if (_user?.CanAccessKirchenvorstand == true && _tab == "kirchenvorstand")
+        {
+            _newGroupIdString = "kv";
+            _newCategory = "Kirchenvorstand";
+        }
+        else
+        {
+            _newGroupIdString = "";
+            _newCategory = "Allgemein";
+        }
+        _showNew = true;
     }
 
     private async Task CreatePageAsync()
@@ -148,9 +225,19 @@
         _error = null;
         try
         {
-            int? gid = int.TryParse(_newGroupIdString, out var parsed) ? parsed : null;
+            var isKvOnly = string.Equals(_newGroupIdString, "kv", StringComparison.OrdinalIgnoreCase);
+            int? gid = !isKvOnly && int.TryParse(_newGroupIdString, out var parsed) ? parsed : null;
             var created = await WikiService.CreatePageAsync(
-                _newTitle, _newCategory, _newContent, gid, _newEnableBuffet, _newBuffetTitle, _user.UserId, _user.IsAdmin);
+                _newTitle,
+                _newCategory,
+                _newContent,
+                gid,
+                _newEnableBuffet,
+                _newBuffetTitle,
+                _user.UserId,
+                _user.IsAdmin,
+                isKirchenvorstandOnly: isKvOnly,
+                canAccessKirchenvorstand: _user.CanAccessKirchenvorstand);
             Navigation.NavigateTo($"/wiki/{created.Slug}");
         }
         catch (Exception ex) { _error = ex.Message; }

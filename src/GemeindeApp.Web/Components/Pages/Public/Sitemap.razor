@@ -1,0 +1,74 @@
+@page "/sitemap"
+@layout PublicLayout
+@inject CmsService CmsService
+
+<PageTitle>Sitemap – Marienkirche Leipzig-Stötteritz</PageTitle>
+
+<section class="pub-hero pub-hero-compact">
+    <div class="pub-container">
+        <span class="badge badge-primary">Übersicht</span>
+        <h1 class="pub-serif-h1">Sitemap</h1>
+        <p class="pub-hero-lead" style="margin-bottom:0;">Alle öffentlich zugänglichen Bereiche und Seiten der Ev.-Luth. Marienkirchgemeinde Leipzig-Stötteritz im Überblick.</p>
+    </div>
+</section>
+
+<div class="pub-container" style="padding-top:1.75rem;">
+    <div class="grid-2" style="align-items:start;">
+        <div class="card stack-md">
+            <h2 class="pub-serif-h2">Hauptnavigation &amp; Themenbereiche</h2>
+            <ul style="margin:0; padding-left:1.25rem;" class="stack-sm">
+                <li><a href="/"><strong>Startseite</strong></a></li>
+                @foreach (var pillar in _navPages)
+                {
+                    <li>
+                        <a href="/zielgruppe/@pillar.Slug"><strong>@pillar.IconEmoji @pillar.NavTitle</strong></a>
+                        @if (pillar.ChildPages.Count > 0 || pillar.Slug is "gottesdienst-und-kirche" or "begegnung-und-engagement" or "ueber-uns-und-unterstuetzen")
+                        {
+                            <ul style="margin:0.35rem 0 0; padding-left:1.25rem;" class="stack-sm">
+                                @foreach (var child in pillar.ChildPages)
+                                {
+                                    <li><a href="/seite/@child.Slug">@child.NavTitle</a></li>
+                                }
+                                @if (pillar.Slug == "gottesdienst-und-kirche")
+                                {
+                                    <li><a href="/predigten">Predigten &amp; Impulse</a></li>
+                                }
+                                @if (pillar.Slug == "begegnung-und-engagement")
+                                {
+                                    <li><a href="/aktuelles">Aktuelles</a></li>
+                                }
+                                @if (pillar.Slug == "ueber-uns-und-unterstuetzen")
+                                {
+                                    <li><a href="/gemeindebrief">Digitaler Gemeindebrief</a></li>
+                                    <li><a href="/kontakt">Kontakt &amp; Pfarramt</a></li>
+                                }
+                            </ul>
+                        }
+                    </li>
+                }
+            </ul>
+        </div>
+
+        <div class="card stack-md">
+            <h2 class="pub-serif-h2">Veröffentlichungen, Service &amp; Rechtliches</h2>
+            <ul style="margin:0; padding-left:1.25rem;" class="stack-sm">
+                <li><a href="/aktuelles">Aktuelles aus Stötteritz</a></li>
+                <li><a href="/predigten">Predigten &amp; Impulse</a></li>
+                <li><a href="/gemeindebrief">Digitaler Gemeindebrief &amp; E-Mail-Abo</a></li>
+                <li><a href="/portal">Internes Mitgliederportal (Login erforderlich)</a></li>
+                <li><a href="/kontakt">Kontakt &amp; Pfarramt</a></li>
+                <li><a href="/impressum">Impressum</a></li>
+                <li><a href="/datenschutz">Datenschutzerklärung</a></li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<CmsPage> _navPages = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _navPages = await CmsService.GetMainNavPagesAsync();
+    }
+}

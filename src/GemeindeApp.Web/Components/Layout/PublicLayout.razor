@@ -11,38 +11,50 @@
     </main>
 
     <footer class="pub-footer">
-        <div class="pub-container pub-footer-grid">
-            <div>
-                <div class="row-wrap" style="margin-bottom:0.65rem;">
-                    <span class="brand-emblem" style="width:36px; height:36px; font-size:1.1rem;">✝</span>
-                    <strong>@(Configuration["Parish:Name"] ?? "Ev.-Luth. Marienkirchgemeinde Leipzig-Stötteritz")</strong>
+        <div class="pub-container">
+            <div class="pub-footer-grid">
+                <div>
+                    <div class="row-wrap" style="margin-bottom:0.65rem;">
+                        <span class="brand-emblem" style="width:36px; height:36px; font-size:1.1rem;">✝</span>
+                        <strong>@(Configuration["Parish:Name"] ?? "Ev.-Luth. Marienkirchgemeinde Leipzig-Stötteritz")</strong>
+                    </div>
+                    <p style="margin:0; color:var(--text-muted); font-size:0.9rem;">
+                        Marienkirche: Lochmannstraße 1 · Pfarramt &amp; Gemeindehaus: Dorstigstraße 5, 04299 Leipzig<br />
+                        Telefon: 0341 / 862 16 46 · Fax: 0341 / 860 82 47 · E-Mail: kg.leipzig_stoetteritz@evlks.de
+                    </p>
                 </div>
-                <p style="margin:0; color:var(--text-muted); font-size:0.9rem;">
-                    Marienkirche: Lochmannstraße 1 · Pfarramt &amp; Gemeindehaus: Dorstigstraße 5, 04299 Leipzig<br />
-                    Telefon: 0341 / 862 16 46 · E-Mail: kg.leipzig_stoetteritz@evlks.de
-                </p>
-            </div>
-            <div>
-                <strong style="display:block; margin-bottom:0.45rem;">Für Sie da</strong>
-                <div class="stack-sm" style="gap:0.35rem; font-size:0.9rem;">
-                    <a href="/zielgruppe/gottesdienst-und-kirche">Gottesdienst &amp; Kirche</a>
-                    <a href="/zielgruppe/konzerte-und-musik">Konzerte &amp; Musik</a>
-                    <a href="/zielgruppe/familie-kita-und-jugend">Familie, Kita &amp; Jugend</a>
-                    <a href="/zielgruppe/lebenswege-und-friedhof">Lebenswege &amp; Friedhof</a>
+                <div>
+                    <strong style="display:block; margin-bottom:0.45rem;">Für Sie da</strong>
+                    <div class="stack-sm" style="gap:0.35rem; font-size:0.9rem;">
+                        <a href="/zielgruppe/gottesdienst-und-kirche">Gottesdienst &amp; Kirche</a>
+                        <a href="/zielgruppe/konzerte-und-musik">Konzerte &amp; Musik</a>
+                        <a href="/zielgruppe/familie-kita-und-jugend">Familie, Kita &amp; Jugend</a>
+                        <a href="/zielgruppe/lebenswege-und-friedhof">Lebenswege &amp; Friedhof</a>
+                    </div>
+                </div>
+                <div>
+                    <strong style="display:block; margin-bottom:0.45rem;">Entdecken &amp; Mitmachen</strong>
+                    <div class="stack-sm" style="gap:0.35rem; font-size:0.9rem;">
+                        <a href="/aktuelles">Aktuelles aus Stötteritz</a>
+                        <a href="/gemeindebrief">Gemeindebrief &amp; Abo</a>
+                        <a href="/predigten">Predigten &amp; Impulse</a>
+                        <a href="/portal">Mitgliederportal</a>
+                    </div>
                 </div>
             </div>
-            <div>
-                <strong style="display:block; margin-bottom:0.45rem;">Entdecken &amp; Mitmachen</strong>
-                <div class="stack-sm" style="gap:0.35rem; font-size:0.9rem;">
-                    <a href="/aktuelles">Aktuelles aus Stötteritz</a>
-                    <a href="/gemeindebrief">Gemeindebrief &amp; Abo</a>
-                    <a href="/predigten">Predigten &amp; Impulse</a>
-                    <a href="/portal">Mitgliederportal</a>
+
+            <div class="pub-footer-legal">
+                <span>© @DateTime.Now.Year Ev.-Luth. Marienkirchgemeinde Leipzig-Stötteritz</span>
+                <nav class="pub-footer-legal-nav" aria-label="Footer-Navigation">
+                    <a href="/kontakt">Kontakt</a>
+                    <a href="/impressum">Impressum</a>
+                    <a href="/datenschutz">Datenschutz</a>
+                    <a href="/sitemap">Sitemap</a>
                     @if (_user?.CanEditCms == true)
                     {
                         <a href="/cms/seiten">Webseite pflegen (CMS)</a>
                     }
-                </div>
+                </nav>
             </div>
         </div>
     </footer>

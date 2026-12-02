@@ -17,10 +17,15 @@ public sealed partial class WikiService
         _notifier = notifier;
     }
 
-    public async Task<IReadOnlyList<WikiPage>> GetAccessiblePagesAsync(string userId, bool isAdmin, CancellationToken ct = default)
+    public async Task<IReadOnlyList<WikiPage>> GetAccessiblePagesAsync(
+        string userId,
+        bool isAdmin,
+        bool canAccessKirchenvorstand = false,
+        CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
+        var allowKv = isAdmin || canAccessKirchenvorstand;
         var memberGroupIds = isAdmin
             ? new HashSet<int>()
             : (await db.GroupMemberships
@@ -39,11 +44,18 @@ public sealed partial class WikiService
         if (isAdmin) return pages;
 
         return pages
-            .Where(p => p.GroupId is null || memberGroupIds.Contains(p.GroupId.Value))
+            .Where(p => p.IsKirchenvorstandOnly
+                ? allowKv
+                : (p.GroupId is null || memberGroupIds.Contains(p.GroupId.Value)))
             .ToList();
     }
 
-    public async Task<WikiPage?> GetPageBySlugAsync(string slug, string userId, bool isAdmin, CancellationToken ct = default)
+    public async Task<WikiPage?> GetPageBySlugAsync(
+        string slug,
+        string userId,
+        bool isAdmin,
+        bool canAccessKirchenvorstand = false,
+        CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var page = await db.WikiPages
@@ -57,7 +69,7 @@ public sealed partial class WikiService
 
         if (page is null) return null;
 
-        await EnsureCanAccessPageAsync(db, page.GroupId, userId, isAdmin, ct);
+        await EnsureCanAccessPageAsync(db, page.GroupId, page.IsKirchenvorstandOnly, userId, isAdmin, canAccessKirchenvorstand, ct);
         return page;
     }
 
@@ -70,10 +82,13 @@ public sealed partial class WikiService
         string? buffetTitle,
         string userId,
         bool isAdmin,
+        bool isKirchenvorstandOnly = false,
+        bool canAccessKirchenvorstand = false,
         CancellationToken ct = default)
     {
+        var effectiveGroupId = isKirchenvorstandOnly ? null : groupId;
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        await EnsureCanAccessPageAsync(db, groupId, userId, isAdmin, ct);
+        await EnsureCanAccessPageAsync(db, effectiveGroupId, isKirchenvorstandOnly, userId, isAdmin, canAccessKirchenvorstand, ct);
 
         var baseSlug = Slugify(title);
         var slug = baseSlug;
@@ -87,9 +102,10 @@ public sealed partial class WikiService
         {
             Slug = slug,
             Title = title.Trim(),
-            Category = string.IsNullOrWhiteSpace(category) ? "Allgemein" : category.Trim(),
+            Category = string.IsNullOrWhiteSpace(category) ? (isKirchenvorstandOnly ? "Kirchenvorstand" : "Allgemein") : category.Trim(),
             MarkdownContent = markdownContent,
-            GroupId = groupId,
+            GroupId = effectiveGroupId,
+            IsKirchenvorstandOnly = isKirchenvorstandOnly,
             EnableBuffetList = enableBuffetList,
             BuffetTitle = enableBuffetList ? (string.IsNullOrWhiteSpace(buffetTitle) ? "Mitbring- & Helferliste" : buffetTitle.Trim()) : null,
             UpdatedAt = DateTime.UtcNow,
@@ -122,13 +138,14 @@ public sealed partial class WikiService
         string? revisionSummary,
         string userId,
         bool isAdmin,
+        bool canAccessKirchenvorstand = false,
         CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var page = await db.WikiPages.FindAsync([pageId], ct)
             ?? throw new InvalidOperationException("Wiki-Seite nicht gefunden.");
 
-        await EnsureCanAccessPageAsync(db, page.GroupId, userId, isAdmin, ct);
+        await EnsureCanAccessPageAsync(db, page.GroupId, page.IsKirchenvorstandOnly, userId, isAdmin, canAccessKirchenvorstand, ct);
 
         page.Title = title.Trim();
         page.Category = string.IsNullOrWhiteSpace(category) ? "Allgemein" : category.Trim();
@@ -153,7 +170,12 @@ public sealed partial class WikiService
         _notifier.NotifyWikiChanged(page.Id);
     }
 
-    public async Task RestoreRevisionAsync(int revisionId, string userId, bool isAdmin, CancellationToken ct = default)
+    public async Task RestoreRevisionAsync(
+        int revisionId,
+        string userId,
+        bool isAdmin,
+        bool canAccessKirchenvorstand = false,
+        CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var rev = await db.WikiRevisions
@@ -161,7 +183,7 @@ public sealed partial class WikiService
             .FirstOrDefaultAsync(r => r.Id == revisionId, ct)
             ?? throw new InvalidOperationException("Version nicht gefunden.");
 
-        await EnsureCanAccessPageAsync(db, rev.WikiPage.GroupId, userId, isAdmin, ct);
+        await EnsureCanAccessPageAsync(db, rev.WikiPage.GroupId, rev.WikiPage.IsKirchenvorstandOnly, userId, isAdmin, canAccessKirchenvorstand, ct);
 
         rev.WikiPage.MarkdownContent = rev.MarkdownContent;
         rev.WikiPage.UpdatedAt = DateTime.UtcNow;
@@ -188,13 +210,14 @@ public sealed partial class WikiService
         string userId,
         string displayName,
         bool isAdmin,
+        bool canAccessKirchenvorstand = false,
         CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var page = await db.WikiPages.FindAsync([pageId], ct)
             ?? throw new InvalidOperationException("Wiki-Seite nicht gefunden.");
 
-        await EnsureCanAccessPageAsync(db, page.GroupId, userId, isAdmin, ct);
+        await EnsureCanAccessPageAsync(db, page.GroupId, page.IsKirchenvorstandOnly, userId, isAdmin, canAccessKirchenvorstand, ct);
 
         var maxOrder = await db.WikiBuffetItems
             .Where(b => b.WikiPageId == pageId)
@@ -222,6 +245,7 @@ public sealed partial class WikiService
         string displayName,
         string? note,
         bool isAdmin,
+        bool canAccessKirchenvorstand = false,
         CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
@@ -230,7 +254,7 @@ public sealed partial class WikiService
             .FirstOrDefaultAsync(b => b.Id == itemId, ct)
             ?? throw new InvalidOperationException("Eintrag nicht gefunden.");
 
-        await EnsureCanAccessPageAsync(db, item.WikiPage.GroupId, userId, isAdmin, ct);
+        await EnsureCanAccessPageAsync(db, item.WikiPage.GroupId, item.WikiPage.IsKirchenvorstandOnly, userId, isAdmin, canAccessKirchenvorstand, ct);
 
         if (!string.IsNullOrEmpty(item.ClaimedByUserId) && item.ClaimedByUserId != userId)
         {
@@ -248,7 +272,12 @@ public sealed partial class WikiService
         _notifier.NotifyWikiChanged(item.WikiPageId);
     }
 
-    public async Task UnclaimBuffetItemAsync(int itemId, string userId, bool isAdmin, CancellationToken ct = default)
+    public async Task UnclaimBuffetItemAsync(
+        int itemId,
+        string userId,
+        bool isAdmin,
+        bool canAccessKirchenvorstand = false,
+        CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var item = await db.WikiBuffetItems
@@ -256,7 +285,7 @@ public sealed partial class WikiService
             .FirstOrDefaultAsync(b => b.Id == itemId, ct)
             ?? throw new InvalidOperationException("Eintrag nicht gefunden.");
 
-        await EnsureCanAccessPageAsync(db, item.WikiPage.GroupId, userId, isAdmin, ct);
+        await EnsureCanAccessPageAsync(db, item.WikiPage.GroupId, item.WikiPage.IsKirchenvorstandOnly, userId, isAdmin, canAccessKirchenvorstand, ct);
 
         if (item.ClaimedByUserId != userId && !isAdmin)
         {
@@ -269,7 +298,12 @@ public sealed partial class WikiService
         _notifier.NotifyWikiChanged(item.WikiPageId);
     }
 
-    public async Task DeleteBuffetItemAsync(int itemId, string userId, bool isAdmin, CancellationToken ct = default)
+    public async Task DeleteBuffetItemAsync(
+        int itemId,
+        string userId,
+        bool isAdmin,
+        bool canAccessKirchenvorstand = false,
+        CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var item = await db.WikiBuffetItems
@@ -277,7 +311,7 @@ public sealed partial class WikiService
             .FirstOrDefaultAsync(b => b.Id == itemId, ct);
         if (item is null) return;
 
-        await EnsureCanAccessPageAsync(db, item.WikiPage.GroupId, userId, isAdmin, ct);
+        await EnsureCanAccessPageAsync(db, item.WikiPage.GroupId, item.WikiPage.IsKirchenvorstandOnly, userId, isAdmin, canAccessKirchenvorstand, ct);
 
         var pageId = item.WikiPageId;
         db.WikiBuffetItems.Remove(item);
@@ -285,8 +319,21 @@ public sealed partial class WikiService
         _notifier.NotifyWikiChanged(pageId);
     }
 
-    private static async Task EnsureCanAccessPageAsync(ApplicationDbContext db, int? groupId, string userId, bool isAdmin, CancellationToken ct)
+    private static async Task EnsureCanAccessPageAsync(
+        ApplicationDbContext db,
+        int? groupId,
+        bool isKirchenvorstandOnly,
+        string userId,
+        bool isAdmin,
+        bool canAccessKirchenvorstand,
+        CancellationToken ct)
     {
+        if (isKirchenvorstandOnly)
+        {
+            if (isAdmin || canAccessKirchenvorstand) return;
+            throw new UnauthorizedAccessException("Diese Wiki-Seite ist ausschließlich für den Kirchenvorstand freigegeben.");
+        }
+
         if (!groupId.HasValue || isAdmin) return;
 
         var isMember = await db.GroupMemberships.AnyAsync(

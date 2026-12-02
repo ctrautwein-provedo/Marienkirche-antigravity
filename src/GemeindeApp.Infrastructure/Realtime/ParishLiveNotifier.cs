@@ -13,4 +13,6 @@ public sealed class ParishLiveNotifier
     public void NotifyWorshipChanged() => OnTopicChanged?.Invoke("worship");
 
     public void NotifyGroupsChanged() => OnTopicChanged?.Invoke("groups");
+
+    public void NotifyCouncilChanged() => OnTopicChanged?.Invoke("council");
 }

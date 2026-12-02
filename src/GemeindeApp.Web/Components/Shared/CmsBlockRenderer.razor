@@ -257,12 +257,8 @@
                 break;
 
             case CmsBlockType.CalloutBanner:
-                var callout = CmsPayloadSerializer.DeserializeOrDefault(Block.PayloadJson, new CalloutPayloadDto("Mehr erfahren", "/"));
-                <div class="pub-callout row-between">
-                    <div>
-                        <strong style="font-size:1.1rem;">@(!string.IsNullOrWhiteSpace(Block.MarkdownBody) ? Block.MarkdownBody : Block.Subheading)</strong>
-                    </div>
-                    <a href="@callout.ButtonUrl" class="btn btn-primary">@callout.ButtonText</a>
+                <div class="pub-callout">
+                    <strong style="font-size:1.1rem;">@(!string.IsNullOrWhiteSpace(Block.MarkdownBody) ? Block.MarkdownBody : Block.Subheading)</strong>
                 </div>
                 break;
         }

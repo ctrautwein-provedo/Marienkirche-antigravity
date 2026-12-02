@@ -15,13 +15,38 @@
             </span>
         </a>
 
-        <nav class="pub-nav" aria-label="Zielgruppen-Navigation">
-            @foreach (var item in _navPages)
-            {
-                <NavLink class="pub-nav-link" href="@($"/zielgruppe/{item.Slug}")">
-                    @item.NavTitle
-                </NavLink>
-            }
+        <nav class="pub-nav" aria-label="Hauptnavigation">
+            <ul class="pub-nav-list">
+                @foreach (var item in _navPages)
+                {
+                    var subLinks = GetSubLinks(item);
+                    <li class="pub-nav-item">
+                        <NavLink class="pub-nav-link" href="@($"/zielgruppe/{item.Slug}")">
+                            <span>@item.NavTitle</span>
+                            @if (subLinks.Count > 0)
+                            {
+                                <span class="pub-nav-caret" aria-hidden="true">▾</span>
+                            }
+                        </NavLink>
+                        @if (subLinks.Count > 0)
+                        {
+                            <ul class="pub-nav-dropdown">
+                                <li>
+                                    <NavLink href="@($"/zielgruppe/{item.Slug}")" Match="NavLinkMatch.All">
+                                        Übersicht: @item.NavTitle
+                                    </NavLink>
+                                </li>
+                                @foreach (var sub in subLinks)
+                                {
+                                    <li>
+                                        <NavLink href="@sub.Url">@sub.Label</NavLink>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </li>
+                }
+            </ul>
         </nav>
 
         <div class="pub-header-actions">
@@ -46,26 +71,48 @@
     @if (_mobileMenuOpen)
     {
         <div class="pub-mobile-nav">
+            <NavLink class="nav-link" href="/" Match="NavLinkMatch.All" @onclick="() => _mobileMenuOpen = false">
+                <span class="nav-link-left">🏠 <span>Startseite</span></span>
+            </NavLink>
             @foreach (var item in _navPages)
             {
+                var subLinks = GetSubLinks(item);
                 <NavLink class="nav-link" href="@($"/zielgruppe/{item.Slug}")" @onclick="() => _mobileMenuOpen = false">
                     <span class="nav-link-left">@item.IconEmoji <span>@item.NavTitle</span></span>
                 </NavLink>
+                @foreach (var sub in subLinks)
+                {
+                    <NavLink class="nav-link" style="padding-left:2.1rem; font-size:0.88rem;" href="@sub.Url" @onclick="() => _mobileMenuOpen = false">
+                        <span>@sub.Label</span>
+                    </NavLink>
+                }
             }
             <div style="border-top:1px solid var(--border-soft); margin:0.5rem 0; padding-top:0.5rem;" class="stack-sm">
-                <a class="nav-link" href="/aktuelles" @onclick="() => _mobileMenuOpen = false">📰 Aktuelles</a>
-                <a class="nav-link" href="/gemeindebrief" @onclick="() => _mobileMenuOpen = false">✉️ Digitaler Gemeindebrief</a>
-                <a class="nav-link" href="/predigten" @onclick="() => _mobileMenuOpen = false">📖 Predigten &amp; Impulse</a>
+                @if (_user is not null)
+                {
+                    <a class="nav-link" href="/portal" @onclick="() => _mobileMenuOpen = false">🏛️ Mitgliederportal</a>
+                }
+                else
+                {
+                    <a class="nav-link" href="/konto/login?returnUrl=%2Fportal" @onclick="() => _mobileMenuOpen = false">🔑 Mitglieder-Login</a>
+                }
                 @if (_user?.CanEditCms == true)
                 {
                     <a class="nav-link" href="/cms/seiten" @onclick="() => _mobileMenuOpen = false">🧩 Webseite bearbeiten (CMS)</a>
                 }
+            </div>
+            <div style="border-top:1px solid var(--border-soft); margin-top:0.25rem; padding-top:0.5rem;" class="row-wrap">
+                <a href="/impressum" style="font-size:0.85rem;" @onclick="() => _mobileMenuOpen = false">Impressum</a>
+                <a href="/datenschutz" style="font-size:0.85rem;" @onclick="() => _mobileMenuOpen = false">Datenschutz</a>
+                <a href="/sitemap" style="font-size:0.85rem;" @onclick="() => _mobileMenuOpen = false">Sitemap</a>
             </div>
         </div>
     }
 </header>
 
 @code {
+    private sealed record NavSubLink(string Label, string Url);
+
     private IReadOnlyList<CmsPage> _navPages = [];
     private CurrentUserContext? _user;
     private bool _mobileMenuOpen;
@@ -75,6 +122,29 @@
         Notifier.OnTopicChanged += HandleTopicChanged;
         _navPages = await CmsService.GetMainNavPagesAsync();
         _user = await UserContextService.ResolveAsync(AuthStateProvider);
+    }
+
+    private static List<NavSubLink> GetSubLinks(CmsPage pillar)
+    {
+        var list = pillar.ChildPages
+            .Select(c => new NavSubLink(c.NavTitle, $"/seite/{c.Slug}"))
+            .ToList();
+
+        switch (pillar.Slug)
+        {
+            case "gottesdienst-und-kirche":
+                list.Add(new NavSubLink("Predigten & Impulse", "/predigten"));
+                break;
+            case "begegnung-und-engagement":
+                list.Add(new NavSubLink("Aktuelles", "/aktuelles"));
+                break;
+            case "ueber-uns-und-unterstuetzen":
+                list.Add(new NavSubLink("Digitaler Gemeindebrief", "/gemeindebrief"));
+                list.Add(new NavSubLink("Kontakt & Pfarramt", "/kontakt"));
+                break;
+        }
+
+        return list;
     }
 
     private void HandleTopicChanged(string topic)

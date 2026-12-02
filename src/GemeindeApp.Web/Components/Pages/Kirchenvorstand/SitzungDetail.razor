@@ -1,0 +1,671 @@
+@page "/kirchenvorstand/sitzungen/{Id:int}"
+@attribute [Authorize(Roles = "Admin,Kirchenvorstand")]
+@rendermode InteractiveServer
+@implements IDisposable
+@using Markdig
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UserContextService UserContextService
+@inject CouncilService CouncilService
+@inject ParishLiveNotifier Notifier
+@inject IWebHostEnvironment Env
+
+<PageTitle>@(_meeting?.Title ?? "KV-Sitzung") – Kirchenvorstand</PageTitle>
+
+@if (_meeting is null)
+{
+    <div class="card">
+        <h1>Sitzung wird geladen…</h1>
+    </div>
+}
+else
+{
+    var isMineProtokoll = _user is not null && _meeting.MinuteTakerUserId == _user.UserId;
+    var isMineAndacht = _user is not null && _meeting.DevotionUserId == _user.UserId;
+
+    <div class="page-header">
+        <div>
+            <div class="row-wrap" style="margin-bottom:0.35rem;">
+                <a href="/kirchenvorstand/sitzungen" style="font-size:0.9rem;">← Alle KV-Sitzungen</a>
+                <span class="badge badge-accent">@_meeting.StartLocal.ToString("dddd, dd.MM.yyyy · HH:mm") – @_meeting.EndLocal.ToString("HH:mm") Uhr</span>
+                <span class="badge">📍 @_meeting.Location</span>
+                @switch (_meeting.ProtocolStatus)
+                {
+                    case CouncilProtocolStatus.Approved:
+                        <span class="badge badge-success">✓ Abgenommenes Protokoll@(string.IsNullOrWhiteSpace(_meeting.ApprovalNumber) ? "" : $" ({_meeting.ApprovalNumber})")</span>
+                        break;
+                    case CouncilProtocolStatus.Draft:
+                        <span class="badge badge-gold">📝 Vorläufiges Protokoll</span>
+                        break;
+                    default:
+                        <span class="badge">Noch kein Protokoll</span>
+                        break;
+                }
+            </div>
+            <h1>@_meeting.Title</h1>
+            @if (!string.IsNullOrWhiteSpace(_meeting.Notes))
+            {
+                <p class="page-subtitle">@_meeting.Notes</p>
+            }
+        </div>
+        <div class="row-wrap">
+            <a href="/kirchenvorstand/protokolle" class="btn btn-outline">📑 Abgenommene Protokolle</a>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_toast))
+    {
+        <div class="alert alert-success">@_toast</div>
+    }
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="alert alert-error">@_error</div>
+    }
+
+    <div class="grid-2" style="margin-bottom:1.25rem;">
+        <div class="card stack-sm">
+            <div class="row-between">
+                <div>
+                    <div style="font-size:0.82rem; color:var(--text-muted);">✍️ Aufgabe: Protokollant</div>
+                    <strong style="font-size:1.05rem;">@(_meeting.MinuteTakerUser?.DisplayName ?? "Noch offen")</strong>
+                </div>
+                <div class="row-wrap">
+                    @if (string.IsNullOrEmpty(_meeting.MinuteTakerUserId))
+                    {
+                        <button type="button" class="btn btn-primary btn-sm" @onclick="() => ClaimTaskAsync(CouncilTaskType.Protokollant)">Übernehme ich</button>
+                    }
+                    else if (isMineProtokoll || _user?.IsAdmin == true)
+                    {
+                        <button type="button" class="btn btn-outline btn-sm" @onclick="() => ReleaseTaskAsync(CouncilTaskType.Protokollant)">Freigeben</button>
+                    }
+                </div>
+            </div>
+            <div class="row-wrap" style="align-items:center;">
+                <select class="form-control" style="flex:1;" @bind="_assignMinuteTakerId">
+                    <option value="">– offen / niemand –</option>
+                    @foreach (var member in _kvMembers)
+                    {
+                        <option value="@member.Id">@member.DisplayName</option>
+                    }
+                </select>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="() => AssignTaskAsync(CouncilTaskType.Protokollant)">Zuweisen</button>
+            </div>
+        </div>
+
+        <div class="card stack-sm">
+            <div class="row-between">
+                <div>
+                    <div style="font-size:0.82rem; color:var(--text-muted);">🕯️ Aufgabe: Andacht</div>
+                    <strong style="font-size:1.05rem;">@(_meeting.DevotionUser?.DisplayName ?? "Noch offen")</strong>
+                </div>
+                <div class="row-wrap">
+                    @if (string.IsNullOrEmpty(_meeting.DevotionUserId))
+                    {
+                        <button type="button" class="btn btn-primary btn-sm" @onclick="() => ClaimTaskAsync(CouncilTaskType.Andacht)">Übernehme ich</button>
+                    }
+                    else if (isMineAndacht || _user?.IsAdmin == true)
+                    {
+                        <button type="button" class="btn btn-outline btn-sm" @onclick="() => ReleaseTaskAsync(CouncilTaskType.Andacht)">Freigeben</button>
+                    }
+                </div>
+            </div>
+            <div class="grid-2" style="gap:0.5rem;">
+                <select class="form-control" @bind="_assignDevotionUserId">
+                    <option value="">– offen / niemand –</option>
+                    @foreach (var member in _kvMembers)
+                    {
+                        <option value="@member.Id">@member.DisplayName</option>
+                    }
+                </select>
+                <div class="row-wrap" style="gap:0.4rem;">
+                    <input class="form-control" style="flex:1;" @bind="_assignDevotionTopic" placeholder="Thema / Bibelwort" />
+                    <button type="button" class="btn btn-outline btn-sm" @onclick="() => AssignTaskAsync(CouncilTaskType.Andacht)">Speichern</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="tabs">
+        <button type="button" class="tab-btn @(_tab == "agenda" ? "active" : "")" @onclick='() => _tab = "agenda"'>
+            📋 Tagesordnung &amp; Vorbereitung
+        </button>
+        <button type="button" class="tab-btn @(_tab == "draft" ? "active" : "")" @onclick='() => _tab = "draft"'>
+            📝 Vorläufiges Protokoll &amp; Abnahme (@_meeting.ProtocolRevisions.Count)
+        </button>
+    </div>
+
+    @if (_tab == "agenda")
+    {
+        <div class="card stack-md">
+            <div class="row-between">
+                <h2 style="margin:0;">Tagesordnung</h2>
+                <div class="row-wrap">
+                    @if (_meeting.ProtocolStatus != CouncilProtocolStatus.Approved)
+                    {
+                        <button type="button" class="btn btn-accent btn-sm" @onclick="CreateDraftFromAgendaAsync">
+                            📝 Vorläufiges Protokoll aus Tagesordnung erstellen
+                        </button>
+                    }
+                    <button type="button" class="btn btn-outline btn-sm" @onclick="() => _editingAgenda = !_editingAgenda">
+                        @(_editingAgenda ? "Bearbeitung schließen" : "✏️ Tagesordnung bearbeiten")
+                    </button>
+                </div>
+            </div>
+
+            @if (_editingAgenda)
+            {
+                <div class="form-group">
+                    <label class="form-label">Tagesordnung (Markdown)</label>
+                    <textarea class="form-control" rows="8" @bind="_agendaMarkdown"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Sitzungshinweis</label>
+                    <input class="form-control" @bind="_meetingNotes" />
+                </div>
+                <div class="row-wrap" style="justify-content:flex-end;">
+                    <button type="button" class="btn btn-primary" @onclick="SaveAgendaAsync">Tagesordnung speichern</button>
+                </div>
+            }
+            else
+            {
+                <div class="wiki-prose">
+                    @((MarkupString)RenderSafeMarkdown(_meeting.AgendaMarkdown, "Noch keine Tagesordnung hinterlegt."))
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="stack-lg">
+            @if (_meeting.ProtocolStatus == CouncilProtocolStatus.Approved)
+            {
+                <div class="card-warm stack-md">
+                    <div class="row-between">
+                        <div>
+                            <div class="badge badge-success" style="margin-bottom:0.35rem;">
+                                ✓ Abgenommen am @(_meeting.ProtocolApprovedOn?.ToString("dd.MM.yyyy") ?? "–")
+                                @(string.IsNullOrWhiteSpace(_meeting.ApprovalNumber) ? "" : $" · Nr. {_meeting.ApprovalNumber}")
+                            </div>
+                            <h2 style="margin:0;">Dieses Protokoll ist bereits abgenommen</h2>
+                            <div style="font-size:0.88rem; color:var(--text-muted); margin-top:0.25rem;">
+                                @(_meeting.ApprovedInMeetingNote ?? "Im Kirchenvorstand abgenommen.")
+                                @if (_meeting.ProtocolApprovedByUser is not null)
+                                {
+                                    <span> · eingetragen durch @_meeting.ProtocolApprovedByUser.DisplayName</span>
+                                }
+                            </div>
+                        </div>
+                        <div class="row-wrap">
+                            @if (!string.IsNullOrWhiteSpace(_meeting.ApprovedProtocolFileName))
+                            {
+                                <a href="/api/kirchenvorstand/protokolle/datei/@_meeting.ApprovedProtocolFileName" target="_blank" class="btn btn-outline btn-sm">
+                                    📎 @(_meeting.ApprovedProtocolOriginalFileName ?? "Protokolldatei")
+                                </a>
+                            }
+                            <button type="button" class="btn btn-outline btn-sm" @onclick="ReopenToDraftAsync">
+                                ↩ Zurück in vorläufigen Entwurf
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="card wiki-prose" style="background:#fff;">
+                        @((MarkupString)RenderSafeMarkdown(_meeting.ApprovedProtocolMarkdown, "Nur als Dateianhang archiviert."))
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="card stack-md">
+                    <div class="row-between">
+                        <div>
+                            <h2 style="margin:0;">Vorläufiges Protokoll bearbeiten</h2>
+                            <div style="font-size:0.86rem; color:var(--text-muted);">
+                                @if (_meeting.DraftUpdatedAtUtc.HasValue)
+                                {
+                                    <span>
+                                        Zuletzt gespeichert am @_meeting.DraftUpdatedAtUtc.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm") Uhr
+                                        @if (_meeting.DraftUpdatedByUser is not null)
+                                        {
+                                            <span> von @_meeting.DraftUpdatedByUser.DisplayName</span>
+                                        }
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span>Noch kein Entwurf gespeichert – starten Sie mit der Vorlage aus der Tagesordnung oder schreiben Sie direkt los.</span>
+                                }
+                            </div>
+                        </div>
+                        <div class="row-wrap">
+                            <button type="button" class="btn btn-outline btn-sm" @onclick="CreateDraftFromAgendaAsync">
+                                Vorlage aus Tagesordnung laden
+                            </button>
+                            <button type="button" class="btn btn-outline btn-sm" @onclick="() => _previewDraft = !_previewDraft">
+                                @(_previewDraft ? "✏️ Bearbeiten" : "👁️ Vorschau")
+                            </button>
+                            <button type="button" class="btn btn-accent btn-sm" @onclick="OpenApproveModal">
+                                ✅ Protokoll abnehmen &amp; archivieren
+                            </button>
+                        </div>
+                    </div>
+
+                    @if (_previewDraft)
+                    {
+                        <div class="wiki-prose" style="padding:1rem; border:1px solid var(--border-soft); border-radius:var(--radius-sm); background:var(--bg-warm-tint);">
+                            @((MarkupString)RenderSafeMarkdown(_draftMarkdown, "Noch kein vorläufiger Protokolltext eingegeben."))
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="form-group">
+                            <label class="form-label">Protokolltext (Markdown unterstützt)</label>
+                            <textarea class="form-control" rows="12" @bind="_draftMarkdown" placeholder="## Vorläufiges Protokoll..."></textarea>
+                        </div>
+                        <div class="grid-2">
+                            <div class="form-group">
+                                <label class="form-label">Änderungsnotiz für den Verlauf</label>
+                                <input class="form-control" @bind="_draftSummary" placeholder="z. B. TOP 3 Beschluss ergänzt" />
+                            </div>
+                            <div class="form-group" style="display:flex; align-items:flex-end; justify-content:flex-end;">
+                                <button type="button" class="btn btn-primary" @onclick="SaveDraftAsync">Vorläufiges Protokoll speichern</button>
+                            </div>
+                        </div>
+                    }
+
+                    <div style="border-top:1px solid var(--border-soft); padding-top:0.9rem;">
+                        <h3 style="margin-bottom:0.45rem;">Optional: Entwurfsdatei anhängen (PDF, DOCX, ODT, MD)</h3>
+                        <div class="row-between">
+                            <div class="form-group" style="flex:1; margin:0; max-width:420px;">
+                                <InputFile class="form-control" OnChange="UploadDraftFileAsync" accept=".pdf,.docx,.odt,.md,.txt" />
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(_meeting.DraftProtocolFileName))
+                            {
+                                <div class="row-wrap">
+                                    <a href="/api/kirchenvorstand/protokolle/datei/@_meeting.DraftProtocolFileName" target="_blank" class="btn btn-outline btn-sm">
+                                        📎 @(_meeting.DraftProtocolOriginalFileName ?? "Entwurfsdatei")
+                                    </a>
+                                    <button type="button" class="btn btn-danger btn-sm" @onclick="ClearDraftFileAsync">Entfernen</button>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>Versionsverlauf des Protokolls (@_meeting.ProtocolRevisions.Count)</h3>
+                    @if (_meeting.ProtocolRevisions.Count == 0)
+                    {
+                        <p style="margin:0; color:var(--text-muted);">Noch keine gespeicherten Stände.</p>
+                    }
+                    else
+                    {
+                        <div class="stack-sm">
+                            @foreach (var rev in _meeting.ProtocolRevisions)
+                            {
+                                <div class="row-between" style="padding:0.65rem; border:1px solid var(--border-soft); border-radius:var(--radius-sm);">
+                                    <div>
+                                        <div class="row-wrap">
+                                            <strong>@rev.EditedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm") Uhr</strong>
+                                            @if (rev.IsApprovalSnapshot)
+                                            {
+                                                <span class="badge badge-success">Abnahme-Stand</span>
+                                            }
+                                        </div>
+                                        <div style="font-size:0.85rem; color:var(--text-muted);">
+                                            @(rev.EditedByUser?.DisplayName ?? "KV-Mitglied") · @(rev.Summary ?? "Bearbeitet")
+                                        </div>
+                                    </div>
+                                    <button type="button" class="btn btn-outline btn-sm" @onclick="() => RestoreRevisionAsync(rev.Id)">
+                                        Diesen Stand laden
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+}
+
+@if (_showApproveModal && _meeting is not null)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card" style="max-width:640px;">
+            <div class="row-between" style="margin-bottom:1rem;">
+                <h2 style="margin:0;">Protokoll offiziell abnehmen</h2>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="() => _showApproveModal = false">✕</button>
+            </div>
+            <p class="page-subtitle" style="margin-bottom:1rem;">
+                Der aktuelle vorläufige Entwurf wird als abgenommenes Protokoll festgeschrieben und erscheint im Archiv unter <em>Abgenommene Protokolle</em>.
+            </p>
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Abnahmedatum</label>
+                    <input type="date" class="form-control" @bind="_approveDate" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Protokollnummer / Aktenzeichen</label>
+                    <input class="form-control" @bind="_approveNumber" placeholder="z. B. KV-2026-11" />
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Beschlussvermerk / Abstimmungsergebnis</label>
+                <input class="form-control" @bind="_approveNote" placeholder="z. B. Einstimmig abgenommen in der KV-Sitzung vom ..." />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Optional: unterschriebenes PDF / Finale Datei hochladen</label>
+                <InputFile class="form-control" OnChange="UploadApprovedModalFileAsync" accept=".pdf,.docx,.odt,.md,.txt" />
+                @if (!string.IsNullOrWhiteSpace(_approveOriginalFileName))
+                {
+                    <div style="font-size:0.84rem; color:var(--success); margin-top:0.35rem;">Ausgewählt: @_approveOriginalFileName</div>
+                }
+            </div>
+            <div class="row-wrap" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-outline" @onclick="() => _showApproveModal = false">Abbrechen</button>
+                <button type="button" class="btn btn-primary" @onclick="ConfirmApprovalAsync">✅ Jetzt abnehmen &amp; archivieren</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly MarkdownPipeline SafePipeline = new MarkdownPipelineBuilder()
+        .DisableHtml()
+        .UseAdvancedExtensions()
+        .Build();
+
+    [Parameter]
+    public int Id { get; set; }
+
+    private CurrentUserContext? _user;
+    private CouncilMeeting? _meeting;
+    private IReadOnlyList<ApplicationUser> _kvMembers = [];
+    private string _tab = "draft";
+    private string? _toast;
+    private string? _error;
+
+    private string _assignMinuteTakerId = "";
+    private string _assignDevotionUserId = "";
+    private string _assignDevotionTopic = "";
+
+    private bool _editingAgenda;
+    private string _agendaMarkdown = "";
+    private string _meetingNotes = "";
+
+    private bool _previewDraft;
+    private string _draftMarkdown = "";
+    private string _draftSummary = "";
+
+    private bool _showApproveModal;
+    private DateOnly _approveDate = DateOnly.FromDateTime(DateTime.Today);
+    private string _approveNumber = "";
+    private string _approveNote = "";
+    private string? _approveFileName;
+    private string? _approveOriginalFileName;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Notifier.OnTopicChanged += HandleTopicChanged;
+        _user = await UserContextService.ResolveAsync(AuthStateProvider);
+        if (_user is null || !_user.CanAccessKirchenvorstand) return;
+
+        _kvMembers = await CouncilService.GetCouncilMembersAsync(_user.CanAccessKirchenvorstand);
+        await LoadMeetingAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_user is not null && _user.CanAccessKirchenvorstand)
+        {
+            await LoadMeetingAsync();
+        }
+    }
+
+    private async Task LoadMeetingAsync()
+    {
+        if (_user is null) return;
+        _meeting = await CouncilService.GetMeetingByIdAsync(Id, _user.CanAccessKirchenvorstand);
+        if (_meeting is null) return;
+
+        _assignMinuteTakerId = _meeting.MinuteTakerUserId ?? "";
+        _assignDevotionUserId = _meeting.DevotionUserId ?? "";
+        _assignDevotionTopic = _meeting.DevotionTopic ?? "";
+        _agendaMarkdown = _meeting.AgendaMarkdown ?? "";
+        _meetingNotes = _meeting.Notes ?? "";
+        _draftMarkdown = _meeting.DraftProtocolMarkdown ?? "";
+    }
+
+    private void HandleTopicChanged(string topic)
+    {
+        if (topic != "council") return;
+        _ = InvokeAsync(async () =>
+        {
+            await LoadMeetingAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task ClaimTaskAsync(CouncilTaskType taskType)
+    {
+        if (_user is null || _meeting is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            await CouncilService.ClaimTaskAsync(_meeting.Id, taskType, _user.UserId, _user.CanAccessKirchenvorstand);
+            _toast = taskType == CouncilTaskType.Protokollant
+                ? "Sie wurden als Protokollant eingetragen."
+                : "Sie wurden für die Andacht eingetragen.";
+            await LoadMeetingAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task ReleaseTaskAsync(CouncilTaskType taskType)
+    {
+        if (_user is null || _meeting is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            await CouncilService.ReleaseTaskAsync(_meeting.Id, taskType, _user.UserId, _user.IsAdmin, _user.CanAccessKirchenvorstand);
+            _toast = "Aufgabe freigegeben.";
+            await LoadMeetingAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task AssignTaskAsync(CouncilTaskType taskType)
+    {
+        if (_user is null || _meeting is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            var userId = taskType == CouncilTaskType.Protokollant ? _assignMinuteTakerId : _assignDevotionUserId;
+            await CouncilService.AssignTaskAsync(_meeting.Id, taskType, userId, _assignDevotionTopic, _user.CanAccessKirchenvorstand);
+            _toast = "Aufgabenzuweisung gespeichert.";
+            await LoadMeetingAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task SaveAgendaAsync()
+    {
+        if (_user is null || _meeting is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            await CouncilService.CreateOrUpdateMeetingAsync(
+                _meeting.Id,
+                _meeting.Title,
+                _meeting.StartLocal,
+                _meeting.EndLocal,
+                _meeting.Location,
+                _agendaMarkdown,
+                _meetingNotes,
+                _meeting.MinuteTakerUserId,
+                _meeting.DevotionUserId,
+                _meeting.DevotionTopic,
+                _user.UserId,
+                _user.CanAccessKirchenvorstand);
+            _editingAgenda = false;
+            _toast = "Tagesordnung aktualisiert.";
+            await LoadMeetingAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task CreateDraftFromAgendaAsync()
+    {
+        if (_user is null || _meeting is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            await CouncilService.CreateDraftFromAgendaAsync(_meeting.Id, _user.UserId, _user.CanAccessKirchenvorstand);
+            _tab = "draft";
+            _toast = "Vorläufiges Protokoll aus der Tagesordnung erstellt.";
+            await LoadMeetingAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task SaveDraftAsync()
+    {
+        if (_user is null || _meeting is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            await CouncilService.SaveDraftProtocolAsync(
+                _meeting.Id, _draftMarkdown, _draftSummary, _user.UserId, _user.CanAccessKirchenvorstand);
+            _draftSummary = "";
+            _toast = "Vorläufiges Protokoll gespeichert.";
+            await LoadMeetingAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task RestoreRevisionAsync(int revisionId)
+    {
+        if (_user is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            await CouncilService.RestoreDraftRevisionAsync(revisionId, _user.UserId, _user.CanAccessKirchenvorstand);
+            _toast = "Früherer Protokollstand wiederhergestellt.";
+            await LoadMeetingAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task UploadDraftFileAsync(InputFileChangeEventArgs e)
+    {
+        if (_user is null || _meeting is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(15 * 1024 * 1024);
+            var saved = await CouncilService.SaveProtocolFileAsync(
+                stream, e.File.Name, Env.ContentRootPath, _user.CanAccessKirchenvorstand);
+            var oldFile = _meeting.DraftProtocolFileName;
+            await CouncilService.SetDraftProtocolFileAsync(
+                _meeting.Id, saved.StoredFileName, saved.OriginalFileName, _user.UserId, _user.CanAccessKirchenvorstand);
+            if (!string.IsNullOrWhiteSpace(oldFile) && oldFile != _meeting.ApprovedProtocolFileName)
+            {
+                CouncilService.DeleteStoredProtocolFile(Env.ContentRootPath, oldFile);
+            }
+            _toast = $"Entwurfsdatei '{saved.OriginalFileName}' hochgeladen.";
+            await LoadMeetingAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task ClearDraftFileAsync()
+    {
+        if (_user is null || _meeting is null) return;
+        var oldFile = _meeting.DraftProtocolFileName;
+        await CouncilService.SetDraftProtocolFileAsync(_meeting.Id, null, null, _user.UserId, _user.CanAccessKirchenvorstand);
+        if (!string.IsNullOrWhiteSpace(oldFile) && oldFile != _meeting.ApprovedProtocolFileName)
+        {
+            CouncilService.DeleteStoredProtocolFile(Env.ContentRootPath, oldFile);
+        }
+        _toast = "Entwurfsdatei entfernt.";
+        await LoadMeetingAsync();
+    }
+
+    private void OpenApproveModal()
+    {
+        if (_meeting is null) return;
+        _approveDate = DateOnly.FromDateTime(DateTime.Today);
+        _approveNumber = _meeting.ApprovalNumber ?? $"KV-{_meeting.StartLocal:yyyy-MM}";
+        _approveNote = _meeting.ApprovedInMeetingNote ?? "Einstimmig abgenommen";
+        _approveFileName = null;
+        _approveOriginalFileName = null;
+        _showApproveModal = true;
+    }
+
+    private async Task UploadApprovedModalFileAsync(InputFileChangeEventArgs e)
+    {
+        if (_user is null) return;
+        _error = null;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(15 * 1024 * 1024);
+            var saved = await CouncilService.SaveProtocolFileAsync(
+                stream, e.File.Name, Env.ContentRootPath, _user.CanAccessKirchenvorstand);
+            _approveFileName = saved.StoredFileName;
+            _approveOriginalFileName = saved.OriginalFileName;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task ConfirmApprovalAsync()
+    {
+        if (_user is null || _meeting is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            await CouncilService.ApproveProtocolAsync(
+                _meeting.Id,
+                _approveDate,
+                _approveNumber,
+                _approveNote,
+                _approveFileName,
+                _approveOriginalFileName,
+                _user.UserId,
+                _user.CanAccessKirchenvorstand);
+            _showApproveModal = false;
+            _toast = "Protokoll offiziell abgenommen und im Archiv gespeichert.";
+            await LoadMeetingAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task ReopenToDraftAsync()
+    {
+        if (_user is null || _meeting is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            await CouncilService.ReopenProtocolToDraftAsync(_meeting.Id, null, _user.UserId, _user.CanAccessKirchenvorstand);
+            _toast = "Protokoll wieder als vorläufigen Entwurf geöffnet.";
+            await LoadMeetingAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private static string RenderSafeMarkdown(string? markdown, string emptyFallback) =>
+        string.IsNullOrWhiteSpace(markdown) ? $"<p><em>{emptyFallback}</em></p>" : Markdown.ToHtml(markdown, SafePipeline);
+
+    public void Dispose()
+    {
+        Notifier.OnTopicChanged -= HandleTopicChanged;
+    }
+}

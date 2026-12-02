@@ -33,6 +33,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<CmsNewsletterSubscriber> CmsNewsletterSubscribers => Set<CmsNewsletterSubscriber>();
     public DbSet<CmsSermon> CmsSermons => Set<CmsSermon>();
     public DbSet<CmsMediaAsset> CmsMediaAssets => Set<CmsMediaAsset>();
+    public DbSet<CouncilMeeting> CouncilMeetings => Set<CouncilMeeting>();
+    public DbSet<CouncilProtocolRevision> CouncilProtocolRevisions => Set<CouncilProtocolRevision>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -222,6 +224,44 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.HasOne(x => x.UploadedByUser)
                 .WithMany()
                 .HasForeignKey(x => x.UploadedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<CouncilMeeting>(entity =>
+        {
+            entity.HasIndex(x => x.StartLocal);
+            entity.HasIndex(x => x.ProtocolStatus);
+            entity.HasOne(x => x.MinuteTakerUser)
+                .WithMany()
+                .HasForeignKey(x => x.MinuteTakerUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.DevotionUser)
+                .WithMany()
+                .HasForeignKey(x => x.DevotionUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.DraftUpdatedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.DraftUpdatedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.ProtocolApprovedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.ProtocolApprovedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.CreatedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.CreatedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<CouncilProtocolRevision>(entity =>
+        {
+            entity.HasOne(x => x.CouncilMeeting)
+                .WithMany(m => m.ProtocolRevisions)
+                .HasForeignKey(x => x.CouncilMeetingId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.EditedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.EditedByUserId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
     }

@@ -194,6 +194,27 @@ public static class AuthEndpoints
             return Results.File(fullPath, contentType);
         }).AllowAnonymous();
 
+        app.MapGet("/api/kirchenvorstand/protokolle/datei/{fileName}", (string fileName, IWebHostEnvironment env) =>
+        {
+            var safeName = Path.GetFileName(fileName);
+            if (string.IsNullOrWhiteSpace(safeName)) return Results.NotFound();
+
+            var fullPath = Path.Combine(env.ContentRootPath, "App_Data", "kv-protokolle", safeName);
+            if (!File.Exists(fullPath)) return Results.NotFound();
+
+            var contentType = Path.GetExtension(safeName).ToLowerInvariant() switch
+            {
+                ".pdf" => "application/pdf",
+                ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                ".odt" => "application/vnd.oasis.opendocument.text",
+                ".md" => "text/markdown; charset=utf-8",
+                ".txt" => "text/plain; charset=utf-8",
+                _ => "application/octet-stream"
+            };
+
+            return Results.File(fullPath, contentType);
+        }).RequireAuthorization(policy => policy.RequireRole(AppRoles.Admin, AppRoles.Kirchenvorstand));
+
         app.MapGet("/healthz", async (IDbContextFactory<ApplicationDbContext> dbFactory, CancellationToken ct) =>
         {
             await using var db = await dbFactory.CreateDbContextAsync(ct);

@@ -14,7 +14,7 @@
 {
     <div class="card">
         <h1>Zugriff eingeschränkt</h1>
-        <p class="page-subtitle">Diese Wiki-Seite gehört zu einer Gruppe, in der Sie noch kein Mitglied sind.</p>
+        <p class="page-subtitle">Diese Wiki-Seite gehört zu einem geschützten Bereich (geschlossene Gruppe oder Kirchenvorstand).</p>
         <a href="/wiki" class="btn btn-primary">Zur Wiki-Übersicht</a>
     </div>
 }
@@ -27,9 +27,13 @@ else
     <div class="page-header">
         <div>
             <div class="row-wrap" style="margin-bottom:0.35rem;">
-                <a href="/wiki" style="font-size:0.9rem;">← Alle Wiki-Seiten</a>
+                <a href="@(_page.IsKirchenvorstandOnly ? "/wiki?bereich=kirchenvorstand" : "/wiki")" style="font-size:0.9rem;">← Alle Wiki-Seiten</a>
                 <span class="badge badge-primary">@_page.Category</span>
-                @if (_page.Group is not null)
+                @if (_page.IsKirchenvorstandOnly)
+                {
+                    <span class="badge badge-accent">🔐 Nur Kirchenvorstand</span>
+                }
+                else if (_page.Group is not null)
                 {
                     <span class="badge">Gruppe: @_page.Group.Name</span>
                 }
@@ -268,7 +272,7 @@ else
         _accessDenied = false;
         try
         {
-            _page = await WikiService.GetPageBySlugAsync(Slug, _user.UserId, _user.IsAdmin);
+            _page = await WikiService.GetPageBySlugAsync(Slug, _user.UserId, _user.IsAdmin, _user.CanAccessKirchenvorstand);
         }
         catch (UnauthorizedAccessException)
         {
@@ -309,7 +313,7 @@ else
         try
         {
             await WikiService.UpdatePageAsync(
-                _page.Id, _editTitle, _editCategory, _editContent, _editEnableBuffet, _editBuffetTitle, _editSummary, _user.UserId, _user.IsAdmin);
+                _page.Id, _editTitle, _editCategory, _editContent, _editEnableBuffet, _editBuffetTitle, _editSummary, _user.UserId, _user.IsAdmin, _user.CanAccessKirchenvorstand);
             _editing = false;
             _toast = "Wiki-Seite gespeichert.";
             await LoadPageAsync();
@@ -320,7 +324,7 @@ else
     private async Task AddBuffetItemAsync()
     {
         if (_user is null || _page is null || string.IsNullOrWhiteSpace(_newItemName)) return;
-        await WikiService.AddBuffetItemAsync(_page.Id, _newItemName, _newItemNote, _claimNewImmediately, _user.UserId, _user.DisplayName, _user.IsAdmin);
+        await WikiService.AddBuffetItemAsync(_page.Id, _newItemName, _newItemNote, _claimNewImmediately, _user.UserId, _user.DisplayName, _user.IsAdmin, _user.CanAccessKirchenvorstand);
         _newItemName = "";
         _newItemNote = "";
         await LoadPageAsync();
@@ -332,7 +336,7 @@ else
         _error = null;
         try
         {
-            await WikiService.ClaimBuffetItemAsync(itemId, _user.UserId, _user.DisplayName, null, _user.IsAdmin);
+            await WikiService.ClaimBuffetItemAsync(itemId, _user.UserId, _user.DisplayName, null, _user.IsAdmin, _user.CanAccessKirchenvorstand);
             await LoadPageAsync();
         }
         catch (Exception ex) { _error = ex.Message; }
@@ -341,21 +345,21 @@ else
     private async Task UnclaimItemAsync(int itemId)
     {
         if (_user is null) return;
-        await WikiService.UnclaimBuffetItemAsync(itemId, _user.UserId, _user.IsAdmin);
+        await WikiService.UnclaimBuffetItemAsync(itemId, _user.UserId, _user.IsAdmin, _user.CanAccessKirchenvorstand);
         await LoadPageAsync();
     }
 
     private async Task DeleteItemAsync(int itemId)
     {
         if (_user is null) return;
-        await WikiService.DeleteBuffetItemAsync(itemId, _user.UserId, _user.IsAdmin);
+        await WikiService.DeleteBuffetItemAsync(itemId, _user.UserId, _user.IsAdmin, _user.CanAccessKirchenvorstand);
         await LoadPageAsync();
     }
 
     private async Task RestoreRevisionAsync(int revId)
     {
         if (_user is null) return;
-        await WikiService.RestoreRevisionAsync(revId, _user.UserId, _user.IsAdmin);
+        await WikiService.RestoreRevisionAsync(revId, _user.UserId, _user.IsAdmin, _user.CanAccessKirchenvorstand);
         _showRevisions = false;
         _toast = "Frühere Version wiederhergestellt.";
         await LoadPageAsync();

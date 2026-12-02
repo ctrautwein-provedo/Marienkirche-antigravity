@@ -162,6 +162,7 @@ builder.Services.AddScoped<GroupService>();
 builder.Services.AddScoped<WorshipServiceManager>();
 builder.Services.AddScoped<CalendarQueryService>();
 builder.Services.AddScoped<WikiService>();
+builder.Services.AddScoped<CouncilService>();
 builder.Services.AddScoped<ChatService>();
 builder.Services.AddScoped<CmsService>();
 

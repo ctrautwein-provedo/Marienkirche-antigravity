@@ -1,0 +1,64 @@
+@page "/kontakt"
+@layout PublicLayout
+@inject CmsService CmsService
+
+<PageTitle>Kontakt &amp; Pfarramt – Marienkirche Leipzig-Stötteritz</PageTitle>
+
+<section class="pub-hero pub-hero-compact">
+    <div class="pub-container">
+        <span class="badge badge-primary">Dorstigstraße 5 &amp; Lochmannstraße 1</span>
+        <h1 class="pub-serif-h1">Kontakt &amp; Ansprechpartner</h1>
+        <p class="pub-hero-lead" style="margin-bottom:0;">So erreichen Sie unser Pfarramt, die Pfarrerinnen und Pfarrer, Kirchenmusik, Kindergarten und den Stötteritzer Friedhof.</p>
+    </div>
+</section>
+
+<div class="pub-container" style="padding-top:1.75rem;">
+    <div class="stack-lg">
+        <div class="card-warm">
+            <h2 class="pub-serif-h2">Ev.-Luth. Pfarramt Leipzig-Stötteritz</h2>
+            <p style="margin:0.35rem 0 0; color:var(--text-muted);">
+                <strong>Pfarramt &amp; Gemeindehaus:</strong> Dorstigstraße 5, 04299 Leipzig<br />
+                <strong>Marienkirche:</strong> Lochmannstraße 1, 04299 Leipzig<br />
+                <strong>Telefon:</strong> 0341 / 862 16 46 · <strong>Fax:</strong> 0341 / 860 82 47 · <strong>E-Mail:</strong> <a href="mailto:kg.leipzig_stoetteritz@evlks.de">kg.leipzig_stoetteritz@evlks.de</a>
+            </p>
+        </div>
+
+        <div class="grid-2">
+            @foreach (var contact in _contacts)
+            {
+                <div class="card stack-sm">
+                    <div class="row-between">
+                        <span class="badge badge-primary">@contact.Department</span>
+                    </div>
+                    <h3 style="margin:0;">@contact.Name</h3>
+                    <div style="color:var(--text-muted); font-size:0.9rem;">@contact.RoleTitle</div>
+                    @if (!string.IsNullOrWhiteSpace(contact.Phone))
+                    {
+                        <div>📞 <strong>@contact.Phone</strong></div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(contact.Email))
+                    {
+                        <div class="break-word">✉️ <a href="mailto:@contact.Email">@contact.Email</a></div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(contact.OfficeHours))
+                    {
+                        <div style="font-size:0.86rem; color:var(--text-muted);">🕒 @contact.OfficeHours</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(contact.Address))
+                    {
+                        <div style="font-size:0.86rem; color:var(--text-muted);">📍 @contact.Address</div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<CmsContactPerson> _contacts = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _contacts = await CmsService.GetContactsAsync();
+    }
+}

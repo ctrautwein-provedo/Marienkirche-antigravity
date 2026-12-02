@@ -43,7 +43,7 @@
                 <div style="min-width:0; flex:1;">
                     <div style="font-weight:650; font-size:0.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">@_user.DisplayName</div>
                     <div style="font-size:0.75rem; color:var(--text-muted);">
-                        @(_user.IsAdmin ? "Admin" : _user.CanPlanWorship ? "GD-Planer" : "Gemeindemitglied")
+                        @(_user.IsAdmin ? "Admin" : _user.CanAccessKirchenvorstand ? "Kirchenvorstand" : _user.CanPlanWorship ? "GD-Planer" : "Gemeindemitglied")
                     </div>
                 </div>
             </a>
@@ -184,6 +184,22 @@
                 <span class="nav-link-left">👥 <span>Mitglieder</span></span>
             </NavLink>
         </nav>
+
+        @if (_user?.CanAccessKirchenvorstand == true)
+        {
+            <div class="nav-section-label">Kirchenvorstand</div>
+            <nav class="nav-list">
+                <NavLink class="nav-link" href="/kirchenvorstand/sitzungen" @onclick="() => CloseIfMobile(closeOnClick)">
+                    <span class="nav-link-left">🏛️ <span>KV-Sitzungen</span></span>
+                </NavLink>
+                <NavLink class="nav-link" href="/kirchenvorstand/protokolle" @onclick="() => CloseIfMobile(closeOnClick)">
+                    <span class="nav-link-left">📑 <span>Abgenommene Protokolle</span></span>
+                </NavLink>
+                <NavLink class="nav-link" href="/wiki?bereich=kirchenvorstand" @onclick="() => CloseIfMobile(closeOnClick)">
+                    <span class="nav-link-left">🔐 <span>KV-Wiki</span></span>
+                </NavLink>
+            </nav>
+        }
 
         @if (_user?.CanEditCms == true)
         {

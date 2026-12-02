@@ -58,6 +58,7 @@ public sealed partial class CmsService
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         return await db.CmsPages
             .AsNoTracking()
+            .Include(p => p.ChildPages.Where(c => c.IsPublished).OrderBy(c => c.SortOrder))
             .Where(p => p.IsPublished && p.ShowInMainNav)
             .OrderBy(p => p.SortOrder)
             .ThenBy(p => p.Id)

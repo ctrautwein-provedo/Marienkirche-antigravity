@@ -14,7 +14,7 @@
 <div class="page-header">
     <div>
         <h1>Benutzerverwaltung &amp; Einladungen</h1>
-        <p class="page-subtitle">Rollen (Benutzer, Gottesdienst-Planer, Admin) vergeben und neue Mitglieder per E-Mail einladen.</p>
+        <p class="page-subtitle">Rollen (Benutzer, Kirchenvorstand, Gottesdienst-Planer, Redakteur, Admin) vergeben und neue Mitglieder per E-Mail einladen.</p>
     </div>
 </div>
 
@@ -39,6 +39,7 @@
                 <label class="form-label">Rolle</label>
                 <select class="form-control" @bind="_inviteRole">
                     <option value="@AppRoles.Benutzer">Benutzer</option>
+                    <option value="@AppRoles.Kirchenvorstand">Kirchenvorstand</option>
                     <option value="@AppRoles.GottesdienstPlaner">Gottesdienst-Planer</option>
                     <option value="@AppRoles.Redakteur">Redakteur (Webseite / CMS)</option>
                     <option value="@AppRoles.Admin">Admin</option>
@@ -103,6 +104,9 @@
                         </td>
                         <td data-label="Berechtigungen">
                             <div class="row-wrap">
+                                <button type="button" class="btn btn-outline btn-sm" @onclick="() => ToggleRoleAsync(row.User, AppRoles.Kirchenvorstand)">
+                                    @(row.Roles.Contains(AppRoles.Kirchenvorstand) ? "− KV" : "+ KV")
+                                </button>
                                 <button type="button" class="btn btn-outline btn-sm" @onclick="() => ToggleRoleAsync(row.User, AppRoles.GottesdienstPlaner)">
                                     @(row.Roles.Contains(AppRoles.GottesdienstPlaner) ? "− GD-Planer" : "+ GD-Planer")
                                 </button>

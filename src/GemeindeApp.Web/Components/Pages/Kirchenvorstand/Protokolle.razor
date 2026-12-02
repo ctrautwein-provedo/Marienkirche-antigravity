@@ -1,0 +1,507 @@
+@page "/kirchenvorstand/protokolle"
+@attribute [Authorize(Roles = "Admin,Kirchenvorstand")]
+@rendermode InteractiveServer
+@implements IDisposable
+@using Markdig
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UserContextService UserContextService
+@inject CouncilService CouncilService
+@inject ParishLiveNotifier Notifier
+@inject IWebHostEnvironment Env
+
+<PageTitle>Abgenommene Protokolle – Kirchenvorstand</PageTitle>
+
+<div class="page-header">
+    <div>
+        <div class="badge badge-accent" style="margin-bottom:0.35rem;">Exklusiv für den Kirchenvorstand</div>
+        <h1>Abgenommene Protokolle</h1>
+        <p class="page-subtitle">Verbindliches Protokollarchiv des Kirchenvorstands mit Suchfunktion, Beschlussdaten und PDF-Ablage.</p>
+    </div>
+    <div class="row-wrap">
+        <a href="/kirchenvorstand/sitzungen" class="btn btn-outline">🏛️ Zu den KV-Sitzungen</a>
+        <button type="button" class="btn btn-primary" @onclick="OpenArchiveModal">+ Abgenommenes Protokoll archivieren</button>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(_toast))
+{
+    <div class="alert alert-success">@_toast</div>
+}
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+
+<div class="row-wrap" style="margin-bottom:1.25rem;">
+    <div class="form-group" style="flex:1; min-width:240px; max-width:420px; margin:0;">
+        <input class="form-control" @bind="_search" @bind:event="oninput" placeholder="Protokolle durchsuchen (Titel, Nr., Beschluss, Inhalt)…" />
+    </div>
+    <div class="form-group" style="width:170px; margin:0;">
+        <select class="form-control" @bind="_yearFilter">
+            <option value="">Alle Jahre</option>
+            @foreach (var year in AvailableYears)
+            {
+                <option value="@year">@year</option>
+            }
+        </select>
+    </div>
+</div>
+
+@if (!FilteredProtocols.Any())
+{
+    <div class="card">
+        <p style="margin:0; color:var(--text-muted);">Keine abgenommenen Protokolle gefunden.</p>
+    </div>
+}
+else
+{
+    <div class="stack-md">
+        @foreach (var p in FilteredProtocols)
+        {
+            <div class="card">
+                <div class="row-between">
+                    <div>
+                        <div class="row-wrap" style="margin-bottom:0.3rem;">
+                            @if (!string.IsNullOrWhiteSpace(p.ApprovalNumber))
+                            {
+                                <span class="badge badge-primary">@p.ApprovalNumber</span>
+                            }
+                            <span class="badge badge-success">
+                                ✓ Abgenommen am @(p.ProtocolApprovedOn?.ToString("dd.MM.yyyy") ?? "–")
+                            </span>
+                            <span class="badge">Sitzung: @p.StartLocal.ToString("dd.MM.yyyy")</span>
+                            @if (!string.IsNullOrWhiteSpace(p.ApprovedProtocolFileName))
+                            {
+                                <span class="badge badge-gold">📎 PDF/Datei</span>
+                            }
+                        </div>
+                        <h2 style="margin:0;">@p.Title</h2>
+                        <div style="font-size:0.88rem; color:var(--text-muted); margin-top:0.25rem;">
+                            Protokoll: @(p.MinuteTakerUser?.DisplayName ?? "–") · Andacht: @(p.DevotionUser?.DisplayName ?? "–")
+                            @if (!string.IsNullOrWhiteSpace(p.ApprovedInMeetingNote))
+                            {
+                                <span> · <strong>@p.ApprovedInMeetingNote</strong></span>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="row-wrap">
+                        <button type="button" class="btn btn-primary btn-sm" @onclick="() => _viewProtocol = p">Ansehen</button>
+                        @if (!string.IsNullOrWhiteSpace(p.ApprovedProtocolFileName))
+                        {
+                            <a href="/api/kirchenvorstand/protokolle/datei/@p.ApprovedProtocolFileName" target="_blank" class="btn btn-outline btn-sm">Datei ↗</a>
+                        }
+                        <button type="button" class="btn btn-outline btn-sm" @onclick="() => OpenEditMetadataModal(p)">Metadaten / PDF</button>
+                        <a href="/kirchenvorstand/sitzungen/@p.Id" class="btn btn-outline btn-sm">Zur Sitzung</a>
+                        <button type="button" class="btn btn-outline btn-sm" @onclick="() => ReopenToDraftAsync(p.Id)">In Entwurf</button>
+                        <button type="button" class="btn btn-danger btn-sm" @onclick="() => DeleteMeetingAsync(p.Id)">Löschen</button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@if (_viewProtocol is not null)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card" style="max-width:820px;">
+            <div class="row-between" style="margin-bottom:0.75rem;">
+                <div>
+                    <div class="row-wrap" style="margin-bottom:0.25rem;">
+                        @if (!string.IsNullOrWhiteSpace(_viewProtocol.ApprovalNumber))
+                        {
+                            <span class="badge badge-primary">@_viewProtocol.ApprovalNumber</span>
+                        }
+                        <span class="badge badge-success">Abgenommen am @(_viewProtocol.ProtocolApprovedOn?.ToString("dd.MM.yyyy") ?? "–")</span>
+                    </div>
+                    <h2 style="margin:0;">@_viewProtocol.Title</h2>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="() => _viewProtocol = null">✕</button>
+            </div>
+
+            <div style="font-size:0.88rem; color:var(--text-muted); margin-bottom:0.9rem;">
+                Sitzung vom @_viewProtocol.StartLocal.ToString("dd.MM.yyyy HH:mm") Uhr (@_viewProtocol.Location)
+                @if (!string.IsNullOrWhiteSpace(_viewProtocol.ApprovedInMeetingNote))
+                {
+                    <div>Beschlussvermerk: @_viewProtocol.ApprovedInMeetingNote</div>
+                }
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(_viewProtocol.ApprovedProtocolFileName))
+            {
+                <div class="alert alert-info row-between">
+                    <span>Angehängtes Dokument: <strong>@(_viewProtocol.ApprovedProtocolOriginalFileName ?? _viewProtocol.ApprovedProtocolFileName)</strong></span>
+                    <a href="/api/kirchenvorstand/protokolle/datei/@_viewProtocol.ApprovedProtocolFileName" target="_blank" class="btn btn-primary btn-sm">Herunterladen / Öffnen ↗</a>
+                </div>
+            }
+
+            <div class="wiki-prose" style="padding:1rem; border:1px solid var(--border-soft); border-radius:var(--radius-sm); background:#fff;">
+                @((MarkupString)RenderSafeMarkdown(_viewProtocol.ApprovedProtocolMarkdown, "Für dieses Protokoll liegt ein Dateianhang vor."))
+            </div>
+        </div>
+    </div>
+}
+
+@if (_editMetaMeeting is not null)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card" style="max-width:620px;">
+            <div class="row-between" style="margin-bottom:1rem;">
+                <h2 style="margin:0;">Abnahme-Metadaten &amp; PDF bearbeiten</h2>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="() => _editMetaMeeting = null">✕</button>
+            </div>
+
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Abnahmedatum</label>
+                    <input type="date" class="form-control" @bind="_mApprovedOn" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Protokollnummer</label>
+                    <input class="form-control" @bind="_mNumber" />
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Beschlussvermerk</label>
+                <input class="form-control" @bind="_mNote" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Neue unterschriebene Datei hochladen (ersetzt ggf. vorhandene Datei)</label>
+                <InputFile class="form-control" OnChange="UploadMetadataFileAsync" accept=".pdf,.docx,.odt,.md,.txt" />
+                @if (!string.IsNullOrWhiteSpace(_mNewOriginalFileName))
+                {
+                    <div style="font-size:0.84rem; color:var(--success); margin-top:0.35rem;">Neu ausgewählt: @_mNewOriginalFileName</div>
+                }
+                else if (!string.IsNullOrWhiteSpace(_editMetaMeeting.ApprovedProtocolFileName))
+                {
+                    <label class="checkbox-row" style="margin-top:0.5rem;">
+                        <input type="checkbox" @bind="_mClearFile" />
+                        <span>Vorhandene Datei (@(_editMetaMeeting.ApprovedProtocolOriginalFileName ?? _editMetaMeeting.ApprovedProtocolFileName)) entfernen</span>
+                    </label>
+                }
+            </div>
+
+            <div class="row-wrap" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-outline" @onclick="() => _editMetaMeeting = null">Abbrechen</button>
+                <button type="button" class="btn btn-primary" @onclick="SaveMetadataAsync">Änderungen speichern</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_showArchiveModal)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card" style="max-width:760px;">
+            <div class="row-between" style="margin-bottom:1rem;">
+                <h2 style="margin:0;">Externes / früheres abgenommenes Protokoll archivieren</h2>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="() => _showArchiveModal = false">✕</button>
+            </div>
+
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Titel der Sitzung</label>
+                    <input class="form-control" @bind="_aTitle" placeholder="z. B. KV-Sitzung Oktober 2026" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Sitzungsdatum &amp; -uhrzeit</label>
+                    <input type="datetime-local" class="form-control" @bind="_aMeetingDate" />
+                </div>
+            </div>
+
+            <div class="grid-3">
+                <div class="form-group">
+                    <label class="form-label">Abnahmedatum</label>
+                    <input type="date" class="form-control" @bind="_aApprovedOn" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Protokollnummer</label>
+                    <input class="form-control" @bind="_aNumber" placeholder="z. B. KV-2026-09" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Ort</label>
+                    <input class="form-control" @bind="_aLocation" />
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Protokollant</label>
+                    <select class="form-control" @bind="_aMinuteTakerId">
+                        <option value="">– nicht angegeben –</option>
+                        @foreach (var m in _kvMembers)
+                        {
+                            <option value="@m.Id">@m.DisplayName</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Andacht</label>
+                    <select class="form-control" @bind="_aDevotionUserId">
+                        <option value="">– nicht angegeben –</option>
+                        @foreach (var m in _kvMembers)
+                        {
+                            <option value="@m.Id">@m.DisplayName</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Beschlussvermerk</label>
+                <input class="form-control" @bind="_aNote" placeholder="z. B. Einstimmig abgenommen" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Protokolltext (Markdown, optional falls Datei hochgeladen wird)</label>
+                <textarea class="form-control" rows="6" @bind="_aMarkdown"></textarea>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Unterschriebene Protokolldatei (PDF, DOCX, ODT, MD)</label>
+                <InputFile class="form-control" OnChange="UploadArchiveFileAsync" accept=".pdf,.docx,.odt,.md,.txt" />
+                @if (!string.IsNullOrWhiteSpace(_aOriginalFileName))
+                {
+                    <div style="font-size:0.84rem; color:var(--success); margin-top:0.35rem;">Hochgeladen: @_aOriginalFileName</div>
+                }
+            </div>
+
+            <div class="row-wrap" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-outline" @onclick="() => _showArchiveModal = false">Abbrechen</button>
+                <button type="button" class="btn btn-primary" @onclick="SaveArchiveAsync">Im Archiv speichern</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly MarkdownPipeline SafePipeline = new MarkdownPipelineBuilder()
+        .DisableHtml()
+        .UseAdvancedExtensions()
+        .Build();
+
+    private CurrentUserContext? _user;
+    private IReadOnlyList<CouncilMeeting> _protocols = [];
+    private IReadOnlyList<ApplicationUser> _kvMembers = [];
+    private string _search = "";
+    private string _yearFilter = "";
+    private string? _toast;
+    private string? _error;
+
+    private CouncilMeeting? _viewProtocol;
+
+    private CouncilMeeting? _editMetaMeeting;
+    private DateOnly _mApprovedOn = DateOnly.FromDateTime(DateTime.Today);
+    private string _mNumber = "";
+    private string _mNote = "";
+    private string? _mNewFileName;
+    private string? _mNewOriginalFileName;
+    private bool _mClearFile;
+
+    private bool _showArchiveModal;
+    private string _aTitle = "";
+    private DateTime _aMeetingDate = DateTime.Today.AddDays(-14).AddHours(19);
+    private DateOnly _aApprovedOn = DateOnly.FromDateTime(DateTime.Today);
+    private string _aNumber = "";
+    private string _aLocation = "Pfarrhaus, Dorstigstraße 5";
+    private string _aMinuteTakerId = "";
+    private string _aDevotionUserId = "";
+    private string _aNote = "Einstimmig abgenommen";
+    private string _aMarkdown = "";
+    private string? _aFileName;
+    private string? _aOriginalFileName;
+
+    private IEnumerable<int> AvailableYears =>
+        _protocols.Select(p => p.StartLocal.Year).Distinct().OrderByDescending(y => y);
+
+    private IEnumerable<CouncilMeeting> FilteredProtocols =>
+        _protocols.Where(p =>
+            (string.IsNullOrWhiteSpace(_yearFilter) || p.StartLocal.Year.ToString() == _yearFilter)
+            && (string.IsNullOrWhiteSpace(_search)
+                || p.Title.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                || (p.ApprovalNumber?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (p.ApprovedInMeetingNote?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (p.ApprovedProtocolMarkdown?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        Notifier.OnTopicChanged += HandleTopicChanged;
+        _user = await UserContextService.ResolveAsync(AuthStateProvider);
+        if (_user is null || !_user.CanAccessKirchenvorstand) return;
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_user is null) return;
+        _protocols = await CouncilService.GetApprovedProtocolsAsync(_user.CanAccessKirchenvorstand);
+        _kvMembers = await CouncilService.GetCouncilMembersAsync(_user.CanAccessKirchenvorstand);
+    }
+
+    private void HandleTopicChanged(string topic)
+    {
+        if (topic != "council") return;
+        _ = InvokeAsync(async () =>
+        {
+            await LoadAsync();
+            StateHasChanged();
+        });
+    }
+
+    private void OpenEditMetadataModal(CouncilMeeting p)
+    {
+        _editMetaMeeting = p;
+        _mApprovedOn = p.ProtocolApprovedOn ?? DateOnly.FromDateTime(DateTime.Today);
+        _mNumber = p.ApprovalNumber ?? "";
+        _mNote = p.ApprovedInMeetingNote ?? "";
+        _mNewFileName = null;
+        _mNewOriginalFileName = null;
+        _mClearFile = false;
+    }
+
+    private async Task UploadMetadataFileAsync(InputFileChangeEventArgs e)
+    {
+        if (_user is null) return;
+        _error = null;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(15 * 1024 * 1024);
+            var saved = await CouncilService.SaveProtocolFileAsync(
+                stream, e.File.Name, Env.ContentRootPath, _user.CanAccessKirchenvorstand);
+            _mNewFileName = saved.StoredFileName;
+            _mNewOriginalFileName = saved.OriginalFileName;
+            _mClearFile = false;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task SaveMetadataAsync()
+    {
+        if (_user is null || _editMetaMeeting is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            var oldFile = _editMetaMeeting.ApprovedProtocolFileName;
+            await CouncilService.UpdateApprovedProtocolMetadataAsync(
+                _editMetaMeeting.Id,
+                _mApprovedOn,
+                _mNumber,
+                _mNote,
+                _mNewFileName,
+                _mNewOriginalFileName,
+                _mClearFile,
+                _user.CanAccessKirchenvorstand);
+
+            if ((_mClearFile || !string.IsNullOrWhiteSpace(_mNewFileName))
+                && !string.IsNullOrWhiteSpace(oldFile)
+                && oldFile != _editMetaMeeting.DraftProtocolFileName)
+            {
+                CouncilService.DeleteStoredProtocolFile(Env.ContentRootPath, oldFile);
+            }
+
+            _editMetaMeeting = null;
+            _toast = "Protokoll-Metadaten aktualisiert.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void OpenArchiveModal()
+    {
+        _aTitle = "";
+        _aMeetingDate = DateTime.Today.AddDays(-14).AddHours(19);
+        _aApprovedOn = DateOnly.FromDateTime(DateTime.Today);
+        _aNumber = "";
+        _aLocation = "Pfarrhaus, Dorstigstraße 5";
+        _aMinuteTakerId = "";
+        _aDevotionUserId = "";
+        _aNote = "Einstimmig abgenommen";
+        _aMarkdown = "";
+        _aFileName = null;
+        _aOriginalFileName = null;
+        _showArchiveModal = true;
+    }
+
+    private async Task UploadArchiveFileAsync(InputFileChangeEventArgs e)
+    {
+        if (_user is null) return;
+        _error = null;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(15 * 1024 * 1024);
+            var saved = await CouncilService.SaveProtocolFileAsync(
+                stream, e.File.Name, Env.ContentRootPath, _user.CanAccessKirchenvorstand);
+            _aFileName = saved.StoredFileName;
+            _aOriginalFileName = saved.OriginalFileName;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task SaveArchiveAsync()
+    {
+        if (_user is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            await CouncilService.ArchiveExternalApprovedProtocolAsync(
+                _aTitle,
+                _aMeetingDate,
+                _aLocation,
+                _aMinuteTakerId,
+                _aDevotionUserId,
+                _aApprovedOn,
+                _aNumber,
+                _aNote,
+                _aMarkdown,
+                _aFileName,
+                _aOriginalFileName,
+                _user.UserId,
+                _user.CanAccessKirchenvorstand);
+
+            _showArchiveModal = false;
+            _toast = "Abgenommenes Protokoll archiviert.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task ReopenToDraftAsync(int meetingId)
+    {
+        if (_user is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            await CouncilService.ReopenProtocolToDraftAsync(meetingId, null, _user.UserId, _user.CanAccessKirchenvorstand);
+            _toast = "Protokoll zurück in den vorläufigen Entwurf gesetzt.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task DeleteMeetingAsync(int meetingId)
+    {
+        if (_user is null) return;
+        _toast = null;
+        _error = null;
+        try
+        {
+            await CouncilService.DeleteMeetingAsync(meetingId, _user.CanAccessKirchenvorstand, Env.ContentRootPath);
+            _toast = "Eintrag aus dem Protokollarchiv entfernt.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private static string RenderSafeMarkdown(string? markdown, string emptyFallback) =>
+        string.IsNullOrWhiteSpace(markdown) ? $"<p><em>{emptyFallback}</em></p>" : Markdown.ToHtml(markdown, SafePipeline);
+
+    public void Dispose()
+    {
+        Notifier.OnTopicChanged -= HandleTopicChanged;
+    }
+}

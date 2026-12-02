@@ -17,6 +17,7 @@ public static class DbSeeder
 
         await db.Database.EnsureCreatedAsync();
         await CmsSchemaUpgrader.EnsureCmsTablesAsync(db);
+        await KirchenvorstandSchemaUpgrader.EnsureSchemaAsync(db);
 
         foreach (var role in AppRoles.All)
         {
@@ -29,6 +30,7 @@ public static class DbSeeder
         if (await db.ParishGroups.AnyAsync())
         {
             await CmsSeeder.SeedAsync(db, userManager, contentRootPath);
+            await KirchenvorstandSeeder.SeedAsync(db, userManager);
             return;
         }
 
@@ -785,6 +787,7 @@ public static class DbSeeder
         await db.SaveChangesAsync();
 
         await CmsSeeder.SeedAsync(db, userManager, contentRootPath);
+        await KirchenvorstandSeeder.SeedAsync(db, userManager);
     }
 
     private static async Task<ApplicationUser> EnsureUserAsync(
