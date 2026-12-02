@@ -25,6 +25,12 @@ public enum CmsLiveFeedKind
     LatestNews = 6
 }
 
+public enum CmsBlockRegion
+{
+    Main = 0,
+    Sidebar = 1
+}
+
 public class CmsPage
 {
     public int Id { get; set; }
@@ -44,6 +50,8 @@ public class CmsPage
     public CmsPage? ParentPage { get; set; }
     public ICollection<CmsPage> ChildPages { get; set; } = new List<CmsPage>();
     public bool ShowInMainNav { get; set; }
+    public bool HasSidebar { get; set; }
+    public bool HighlightSidebar { get; set; }
     public int SortOrder { get; set; }
     public bool IsPublished { get; set; } = true;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
@@ -59,6 +67,7 @@ public class CmsBlock
     public int CmsPageId { get; set; }
     public CmsPage CmsPage { get; set; } = null!;
     public CmsBlockType BlockType { get; set; } = CmsBlockType.RichTextAndImage;
+    public CmsBlockRegion Region { get; set; } = CmsBlockRegion.Main;
     public string? Heading { get; set; }
     public string? Subheading { get; set; }
     public string? MarkdownBody { get; set; }

@@ -125,4 +125,43 @@ public class CmsServiceTests
         Assert.Equal(1, total);
         Assert.Equal(1, confirmedAfter);
     }
+
+    [Fact]
+    public async Task CmsPageSidebar_PersistsFlagsAndOrdersMainAndSidebarBlocksIndependently()
+    {
+        using var factory = new TestDbFactory();
+        var editor = await factory.CreateUserAsync("u-ed", "ed@test.de", "Redakteur");
+        var cms = CreateCmsService(factory);
+
+        var page = await cms.SavePageAsync(
+            null, "Kirchenmusik", "Kirchenmusik in Stötteritz", "Untertitel", null, null, null, "🎶",
+            null, null, null, null, null, showInMainNav: false, sortOrder: 1, isPublished: true,
+            editor.Id, canEditCms: true, hasSidebar: true, highlightSidebar: true);
+
+        Assert.True(page.HasSidebar);
+        Assert.True(page.HighlightSidebar);
+
+        var m1 = await cms.SaveBlockAsync(null, page.Id, CmsBlockType.RichTextAndImage, "Haupt 1", null, "Text 1", null, "right", null, true, true, CmsBlockRegion.Main);
+        var m2 = await cms.SaveBlockAsync(null, page.Id, CmsBlockType.RichTextAndImage, "Haupt 2", null, "Text 2", null, "right", null, true, true, CmsBlockRegion.Main);
+        var s1 = await cms.SaveBlockAsync(null, page.Id, CmsBlockType.RichTextAndImage, "Rechts 1", null, "Info 1", null, "right", null, true, true, CmsBlockRegion.Sidebar);
+        var s2 = await cms.SaveBlockAsync(null, page.Id, CmsBlockType.RichTextAndImage, "Rechts 2", null, "Info 2", null, "right", null, true, true, CmsBlockRegion.Sidebar);
+
+        // Move s2 up -> should swap with s1 only, leaving m1/m2 untouched
+        await cms.MoveBlockAsync(s2.Id, -1, canEditCms: true);
+
+        var loaded = await cms.GetPageBySlugAsync(page.Slug, includeDrafts: true);
+        Assert.NotNull(loaded);
+        var mainTitles = loaded!.Blocks.Where(b => b.Region == CmsBlockRegion.Main).OrderBy(b => b.SortOrder).Select(b => b.Heading).ToList();
+        var sidebarTitles = loaded.Blocks.Where(b => b.Region == CmsBlockRegion.Sidebar).OrderBy(b => b.SortOrder).Select(b => b.Heading).ToList();
+
+        Assert.Equal(["Haupt 1", "Haupt 2"], mainTitles);
+        Assert.Equal(["Rechts 2", "Rechts 1"], sidebarTitles);
+
+        // Disabling sidebar resets HighlightSidebar
+        var updated = await cms.SavePageAsync(
+            page.Id, page.NavTitle, page.Title, page.Subtitle, null, null, null, page.IconEmoji,
+            null, null, null, null, null, false, 1, true, editor.Id, true, hasSidebar: false, highlightSidebar: true);
+        Assert.False(updated.HasSidebar);
+        Assert.False(updated.HighlightSidebar);
+    }
 }

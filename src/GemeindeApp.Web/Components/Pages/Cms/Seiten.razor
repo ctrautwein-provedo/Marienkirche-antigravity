@@ -142,32 +142,66 @@
                     </div>
                 </div>
 
+                <div class="grid-2" style="padding:0.75rem 0.9rem; border:1px solid var(--border-soft); border-radius:var(--radius-sm); background:var(--bg-warm-tint); align-items:center;">
+                    <div class="form-group" style="margin:0;">
+                        <label class="form-label">Seiten-Layout</label>
+                        <select class="form-control" value="@(_pHasSidebar ? "sidebar" : "single")" @onchange="OnLayoutChanged">
+                            <option value="single">Nur Hauptbereich (volle Breite)</option>
+                            <option value="sidebar">Hauptbereich + schmaler rechter Bereich (2-spaltig)</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        @if (_pHasSidebar)
+                        {
+                            <label class="checkbox-row" style="margin-top:1.35rem;">
+                                <input type="checkbox" @bind="_pHighlightSidebar" />
+                                <span>✨ Rechten Bereich hervorheben (abgesetztes Design)</span>
+                            </label>
+                        }
+                        else
+                        {
+                            <div style="font-size:0.84rem; color:var(--text-muted); margin-top:1.25rem;">
+                                Aktivieren Sie den rechten Bereich, um zusätzliche Bausteine neben dem Hauptbereich zu platzieren.
+                            </div>
+                        }
+                    </div>
+                </div>
+
                 <div class="row-between">
                     <label class="checkbox-row">
                         <input type="checkbox" @bind="_pPublished" />
                         <span>Öffentlich sichtbar (veröffentlicht)</span>
                     </label>
-                    <button type="button" class="btn btn-primary" @onclick="SavePageMetadataAsync">Kopfbereich speichern</button>
+                    <button type="button" class="btn btn-primary" @onclick="SavePageMetadataAsync">Kopfbereich &amp; Layout speichern</button>
                 </div>
             </div>
+
+            var mainBlocks = _selectedPage.Blocks
+                .Where(b => b.Region == CmsBlockRegion.Main)
+                .OrderBy(b => b.SortOrder).ThenBy(b => b.Id)
+                .ToList();
+            var sidebarBlocks = _selectedPage.Blocks
+                .Where(b => b.Region == CmsBlockRegion.Sidebar)
+                .OrderBy(b => b.SortOrder).ThenBy(b => b.Id)
+                .ToList();
 
             <div class="card stack-md">
                 <div class="row-between">
                     <div>
-                        <h2 style="margin:0;">Inhalts-Bausteine (@_selectedPage.Blocks.Count)</h2>
+                        <h2 style="margin:0;">@(_selectedPage.HasSidebar ? "Hauptbereich (links)" : "Inhalts-Bausteine") (@mainBlocks.Count)</h2>
                         <div style="font-size:0.86rem; color:var(--text-muted);">Jeder Baustein passt sich automatisch an Handy, Tablet und Desktop an.</div>
                     </div>
-                    <button type="button" class="btn btn-primary btn-sm" @onclick="OpenNewBlockModal">+ Baustein hinzufügen</button>
+                    <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenNewBlockModal(CmsBlockRegion.Main)">+ Baustein hinzufügen</button>
                 </div>
 
-                @if (_selectedPage.Blocks.Count == 0)
+                @if (mainBlocks.Count == 0)
                 {
-                    <p style="margin:0; color:var(--text-muted);">Noch keine Bausteine auf dieser Seite.</p>
+                    <p style="margin:0; color:var(--text-muted);">Noch keine Bausteine im Hauptbereich.</p>
                 }
                 else
                 {
                     <div class="stack-sm">
-                        @foreach (var block in _selectedPage.Blocks.OrderBy(b => b.SortOrder).ThenBy(b => b.Id))
+                        @foreach (var block in mainBlocks)
                         {
                             <div class="row-between" style="padding:0.8rem; border:1px solid var(--border-soft); border-radius:var(--radius-sm); background:var(--bg-warm-tint);">
                                 <div style="min-width:0; flex:1;">
@@ -192,6 +226,57 @@
                     </div>
                 }
             </div>
+
+            @if (_selectedPage.HasSidebar)
+            {
+                <div class="card stack-md" style="@(_selectedPage.HighlightSidebar ? "border-color:#f59e0b; background:linear-gradient(160deg, #fffbeb 0%, #ffffff 100%);" : "")">
+                    <div class="row-between">
+                        <div>
+                            <div class="row-wrap" style="gap:0.45rem;">
+                                <h2 style="margin:0;">Rechter Bereich (schmaler) (@sidebarBlocks.Count)</h2>
+                                @if (_selectedPage.HighlightSidebar)
+                                {
+                                    <span class="badge badge-gold">✨ Hervorgehoben</span>
+                                }
+                            </div>
+                            <div style="font-size:0.86rem; color:var(--text-muted);">Wird rechts neben dem Hauptbereich dargestellt und kann mit denselben Inhalts-Bausteinen bestückt werden.</div>
+                        </div>
+                        <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenNewBlockModal(CmsBlockRegion.Sidebar)">+ Baustein rechts</button>
+                    </div>
+
+                    @if (sidebarBlocks.Count == 0)
+                    {
+                        <p style="margin:0; color:var(--text-muted);">Noch keine Bausteine im rechten Bereich.</p>
+                    }
+                    else
+                    {
+                        <div class="stack-sm">
+                            @foreach (var block in sidebarBlocks)
+                            {
+                                <div class="row-between" style="padding:0.8rem; border:1px solid var(--border-soft); border-radius:var(--radius-sm); background:#ffffff;">
+                                    <div style="min-width:0; flex:1;">
+                                        <div class="row-wrap" style="margin-bottom:0.2rem;">
+                                            <span class="badge badge-primary">@GetBlockTypeLabel(block.BlockType)</span>
+                                            @if (!block.IsVisible) { <span class="badge badge-gold">Ausgeblendet</span> }
+                                        </div>
+                                        <strong>@(string.IsNullOrWhiteSpace(block.Heading) ? "(Ohne Überschrift)" : block.Heading)</strong>
+                                        @if (!string.IsNullOrWhiteSpace(block.Subheading))
+                                        {
+                                            <div style="font-size:0.84rem; color:var(--text-muted);">@block.Subheading</div>
+                                        }
+                                    </div>
+                                    <div class="row-wrap">
+                                        <button type="button" class="btn btn-outline btn-sm" title="Nach oben" @onclick="() => MoveBlockAsync(block.Id, -1)">↑</button>
+                                        <button type="button" class="btn btn-outline btn-sm" title="Nach unten" @onclick="() => MoveBlockAsync(block.Id, 1)">↓</button>
+                                        <button type="button" class="btn btn-outline btn-sm" @onclick="() => OpenEditBlockModal(block)">Bearbeiten</button>
+                                        <button type="button" class="btn btn-danger btn-sm" @onclick="() => DeleteBlockAsync(block.Id)">✕</button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
         }
     </section>
 </div>
@@ -232,6 +317,20 @@
                 <label class="form-label">Kurzbeschreibung</label>
                 <textarea class="form-control" rows="2" @bind="_newPageSubtitle"></textarea>
             </div>
+            <div class="form-group">
+                <label class="form-label">Seiten-Layout</label>
+                <select class="form-control" value="@(_newPageHasSidebar ? "sidebar" : "single")" @onchange="OnNewPageLayoutChanged">
+                    <option value="single">Nur Hauptbereich (volle Breite)</option>
+                    <option value="sidebar">Hauptbereich + schmaler rechter Bereich (2-spaltig)</option>
+                </select>
+            </div>
+            @if (_newPageHasSidebar)
+            {
+                <label class="checkbox-row" style="margin-bottom:1rem;">
+                    <input type="checkbox" @bind="_newPageHighlightSidebar" />
+                    <span>✨ Rechten Bereich hervorheben</span>
+                </label>
+            }
             <div class="row-wrap" style="justify-content:flex-end;">
                 <button type="button" class="btn btn-outline" @onclick="() => _showNewPageModal = false">Abbrechen</button>
                 <button type="button" class="btn btn-primary" @onclick="CreateNewSubpageAsync">Seite erstellen</button>
@@ -264,6 +363,14 @@
                     </select>
                 </div>
                 <div class="form-group" style="justify-content:flex-end;">
+                    @if (_selectedPage?.HasSidebar == true)
+                    {
+                        <label class="form-label">Bereich auf der Seite</label>
+                        <select class="form-control" style="margin-bottom:0.5rem;" @bind="_bRegion">
+                            <option value="@CmsBlockRegion.Main">Hauptbereich (links)</option>
+                            <option value="@CmsBlockRegion.Sidebar">Rechter Bereich (schmaler)</option>
+                        </select>
+                    }
                     <label class="checkbox-row">
                         <input type="checkbox" @bind="_bVisible" />
                         <span>Baustein sichtbar</span>
@@ -476,6 +583,8 @@
     private string _pCta2Url = "";
     private int _pSort;
     private bool _pPublished = true;
+    private bool _pHasSidebar;
+    private bool _pHighlightSidebar;
 
     private bool _showNewPageModal;
     private string _newParentIdString = "";
@@ -483,10 +592,13 @@
     private string _newPageTitle = "";
     private string _newPageSubtitle = "";
     private string _newPageIcon = "📄";
+    private bool _newPageHasSidebar;
+    private bool _newPageHighlightSidebar;
 
     private bool _showBlockModal;
     private int? _editBlockId;
     private CmsBlockType _bType = CmsBlockType.RichTextAndImage;
+    private CmsBlockRegion _bRegion = CmsBlockRegion.Main;
     private string _bHeading = "";
     private string _bSubheading = "";
     private string _bMarkdown = "";
@@ -551,6 +663,20 @@
         _pCta2Url = _selectedPage.SecondaryCtaUrl ?? "";
         _pSort = _selectedPage.SortOrder;
         _pPublished = _selectedPage.IsPublished;
+        _pHasSidebar = _selectedPage.HasSidebar;
+        _pHighlightSidebar = _selectedPage.HighlightSidebar;
+    }
+
+    private void OnLayoutChanged(ChangeEventArgs e)
+    {
+        _pHasSidebar = string.Equals(e.Value?.ToString(), "sidebar", StringComparison.OrdinalIgnoreCase);
+        if (!_pHasSidebar) _pHighlightSidebar = false;
+    }
+
+    private void OnNewPageLayoutChanged(ChangeEventArgs e)
+    {
+        _newPageHasSidebar = string.Equals(e.Value?.ToString(), "sidebar", StringComparison.OrdinalIgnoreCase);
+        if (!_newPageHasSidebar) _newPageHighlightSidebar = false;
     }
 
     private async Task SavePageMetadataAsync()
@@ -563,9 +689,10 @@
                 _selectedPage.Id, _pNavTitle, _pTitle, _pSubtitle, _pBadge, _selectedPage.HeroImageUrl,
                 _pQuestion, _pIcon, _pCta1Text, _pCta1Url, _pCta2Text, _pCta2Url,
                 _selectedPage.ParentPageId, _selectedPage.ShowInMainNav, _pSort, _pPublished,
-                _user.UserId, _user.CanEditCms);
+                _user.UserId, _user.CanEditCms,
+                hasSidebar: _pHasSidebar, highlightSidebar: _pHighlightSidebar);
 
-            _toast = "Kopfbereich gespeichert.";
+            _toast = "Kopfbereich & Layout gespeichert.";
             await LoadAllAsync();
         }
         catch (Exception ex) { _error = ex.Message; }
@@ -577,6 +704,8 @@
         _newPageTitle = "";
         _newPageSubtitle = "";
         _newPageIcon = "📄";
+        _newPageHasSidebar = false;
+        _newPageHighlightSidebar = false;
         _newParentIdString = _selectedPage?.ShowInMainNav == true ? _selectedPage.Id.ToString() : "";
         _showNewPageModal = true;
     }
@@ -592,7 +721,8 @@
                 null, string.IsNullOrWhiteSpace(_newPageNavTitle) ? _newPageTitle : _newPageNavTitle,
                 _newPageTitle, _newPageSubtitle, null, null, null, _newPageIcon,
                 null, null, null, null, parentId, showInMainNav: false, sortOrder: 10, isPublished: true,
-                _user.UserId, _user.CanEditCms);
+                _user.UserId, _user.CanEditCms,
+                hasSidebar: _newPageHasSidebar, highlightSidebar: _newPageHighlightSidebar);
 
             _showNewPageModal = false;
             _toast = "Unterseite erstellt.";
@@ -617,10 +747,11 @@
         catch (Exception ex) { _error = ex.Message; }
     }
 
-    private void OpenNewBlockModal()
+    private void OpenNewBlockModal(CmsBlockRegion region)
     {
         _editBlockId = null;
         _bType = CmsBlockType.RichTextAndImage;
+        _bRegion = region;
         _bHeading = "";
         _bSubheading = "";
         _bMarkdown = "";
@@ -640,6 +771,7 @@
     {
         _editBlockId = b.Id;
         _bType = b.BlockType;
+        _bRegion = b.Region;
         _bHeading = b.Heading ?? "";
         _bSubheading = b.Subheading ?? "";
         _bMarkdown = b.MarkdownBody ?? "";
@@ -707,7 +839,8 @@
 
         await CmsService.SaveBlockAsync(
             _editBlockId, _selectedPage.Id, _bType, _bHeading, _bSubheading,
-            _bMarkdown, _bImageUrl, _bImagePos, payloadJson, _bVisible, _user.CanEditCms);
+            _bMarkdown, _bImageUrl, _bImagePos, payloadJson, _bVisible, _user.CanEditCms,
+            region: _selectedPage.HasSidebar ? _bRegion : CmsBlockRegion.Main);
 
         _showBlockModal = false;
         _toast = "Baustein gespeichert.";

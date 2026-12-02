@@ -1,8 +1,15 @@
 {
-  "name": "Gemeindeportal St. Marien",
-  "short_name": "Gemeinde",
+  "name": "Marienkirchgemeinde Leipzig-Stötteritz",
+  "short_name": "Marienkirche",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FAF7F2",
-  "theme_color": "#1F5C4B"
+  "background_color": "#ffffff",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
 }

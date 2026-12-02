@@ -1966,6 +1966,70 @@ table.parish-table th {
     font-size: 0.86rem;
 }
 
+/* CMS Two-Column Page Layout (Main + Optional Right Sidebar) */
+.pub-page-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 2.25rem;
+    align-items: start;
+    padding: 0.5rem 0 1.5rem;
+}
+
+.pub-page-main {
+    min-width: 0;
+}
+
+.pub-page-sidebar {
+    min-width: 0;
+    margin-top: 2.25rem;
+    padding: 1.25rem;
+    background: var(--pub-subtle);
+    border: 1px solid var(--pub-border);
+    border-radius: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+}
+
+.pub-page-sidebar.is-highlighted {
+    background: linear-gradient(165deg, var(--pub-amber-soft) 0%, #ffffff 55%, var(--pub-blue-soft) 100%);
+    border: 1px solid var(--pub-amber-border);
+    border-top: 4px solid var(--pub-amber);
+    box-shadow: 0 14px 30px -14px rgba(29, 78, 216, 0.16), 0 4px 12px rgba(245, 158, 11, 0.1);
+}
+
+.pub-page-sidebar .pub-section {
+    padding: 0;
+}
+
+.pub-page-sidebar .pub-section-head {
+    margin-bottom: 0.75rem;
+}
+
+.pub-page-sidebar .pub-serif-h2 {
+    font-size: 1.22rem;
+}
+
+.pub-page-sidebar .grid-2,
+.pub-page-sidebar .grid-3 {
+    grid-template-columns: 1fr;
+    gap: 0.8rem;
+}
+
+.pub-page-sidebar .card {
+    padding: 1rem 1.1rem;
+    border-radius: 14px;
+}
+
+.pub-page-sidebar.is-highlighted .card {
+    background: rgba(255, 255, 255, 0.94);
+    border-color: rgba(253, 230, 138, 0.85);
+}
+
+.pub-page-sidebar .pub-block-img {
+    max-height: 220px;
+}
+
 @media (max-width: 1160px) {
     .pub-nav {
         display: none;
@@ -1979,6 +2043,13 @@ table.parish-table th {
 }
 
 @media (max-width: 960px) {
+    .pub-page-layout {
+        grid-template-columns: 1fr;
+        gap: 1.25rem;
+    }
+    .pub-page-sidebar {
+        margin-top: 0;
+    }
     .pub-photo-hero-content {
         flex-direction: column;
         align-items: flex-start;

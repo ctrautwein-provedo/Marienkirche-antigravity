@@ -27,6 +27,7 @@ public static class CmsSchemaUpgrader
         if (cmsPagesExists)
         {
             await EnsureNewsletterColumnsAsync(conn, ct);
+            await EnsureSidebarColumnsAsync(conn, ct);
             return;
         }
 
@@ -47,6 +48,8 @@ public static class CmsSchemaUpgrader
                 "SecondaryCtaUrl" TEXT NULL,
                 "ParentPageId" INTEGER NULL,
                 "ShowInMainNav" INTEGER NOT NULL,
+                "HasSidebar" INTEGER NOT NULL DEFAULT 0,
+                "HighlightSidebar" INTEGER NOT NULL DEFAULT 0,
                 "SortOrder" INTEGER NOT NULL,
                 "IsPublished" INTEGER NOT NULL,
                 "UpdatedAtUtc" TEXT NOT NULL,
@@ -62,6 +65,7 @@ public static class CmsSchemaUpgrader
                 "Id" INTEGER NOT NULL CONSTRAINT "PK_CmsBlocks" PRIMARY KEY AUTOINCREMENT,
                 "CmsPageId" INTEGER NOT NULL,
                 "BlockType" INTEGER NOT NULL,
+                "Region" INTEGER NOT NULL DEFAULT 0,
                 "Heading" TEXT NULL,
                 "Subheading" TEXT NULL,
                 "MarkdownBody" TEXT NULL,
@@ -161,6 +165,50 @@ public static class CmsSchemaUpgrader
         await cmd.ExecuteNonQueryAsync(ct);
 
         await EnsureNewsletterColumnsAsync(conn, ct);
+        await EnsureSidebarColumnsAsync(conn, ct);
+    }
+
+    private static async Task EnsureSidebarColumnsAsync(System.Data.Common.DbConnection conn, CancellationToken ct)
+    {
+        await EnsureColumnsAsync(conn, "CmsPages",
+        [
+            ("HasSidebar", "INTEGER NOT NULL DEFAULT 0"),
+            ("HighlightSidebar", "INTEGER NOT NULL DEFAULT 0")
+        ], ct);
+
+        await EnsureColumnsAsync(conn, "CmsBlocks",
+        [
+            ("Region", "INTEGER NOT NULL DEFAULT 0")
+        ], ct);
+    }
+
+    private static async Task EnsureColumnsAsync(
+        System.Data.Common.DbConnection conn,
+        string tableName,
+        (string Name, string Definition)[] columns,
+        CancellationToken ct)
+    {
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using (var pragmaCmd = conn.CreateCommand())
+        {
+            pragmaCmd.CommandText = $"PRAGMA table_info(\"{tableName}\");";
+            await using var reader = await pragmaCmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                if (!reader.IsDBNull(1))
+                {
+                    existing.Add(reader.GetString(1));
+                }
+            }
+        }
+
+        foreach (var (name, def) in columns)
+        {
+            if (existing.Contains(name)) continue;
+            await using var alterCmd = conn.CreateCommand();
+            alterCmd.CommandText = $"ALTER TABLE \"{tableName}\" ADD COLUMN \"{name}\" {def};";
+            await alterCmd.ExecuteNonQueryAsync(ct);
+        }
     }
 
     private static async Task EnsureNewsletterColumnsAsync(System.Data.Common.DbConnection conn, CancellationToken ct)

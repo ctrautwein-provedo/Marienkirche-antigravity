@@ -48,30 +48,80 @@ else
         </div>
     </section>
 
-    <div class="pub-container">
-        @foreach (var block in _page.Blocks)
-        {
-            <CmsBlockRenderer Block="block" />
-        }
+    var mainBlocks = _page.Blocks
+        .Where(b => b.Region == CmsBlockRegion.Main)
+        .OrderBy(b => b.SortOrder).ThenBy(b => b.Id)
+        .ToList();
+    var sidebarBlocks = _page.Blocks
+        .Where(b => b.Region == CmsBlockRegion.Sidebar)
+        .OrderBy(b => b.SortOrder).ThenBy(b => b.Id)
+        .ToList();
 
-        @if (_relatedNews.Count > 0)
+    <div class="pub-container">
+        @if (_page.HasSidebar)
         {
-            <section class="pub-section">
-                <div class="pub-section-head">
-                    <h2 class="pub-serif-h2">Aktuelles zu diesem Bereich</h2>
-                </div>
-                <div class="grid-2">
-                    @foreach (var item in _relatedNews)
+            <div class="pub-page-layout">
+                <div class="pub-page-main">
+                    @foreach (var block in mainBlocks)
                     {
-                        <a href="/aktuelles/@item.Slug" class="card pub-teaser-card">
-                            <span class="badge badge-gold" style="align-self:flex-start;">@item.PublishedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</span>
-                            <h3 style="margin:0.35rem 0 0.2rem;">@item.Title</h3>
-                            <p style="margin:0; color:var(--text-muted); font-size:0.92rem;">@item.Summary</p>
-                            <span class="pub-card-link">Lesen →</span>
-                        </a>
+                        <CmsBlockRenderer Block="block" />
+                    }
+
+                    @if (_relatedNews.Count > 0)
+                    {
+                        <section class="pub-section">
+                            <div class="pub-section-head">
+                                <h2 class="pub-serif-h2">Aktuelles zu diesem Bereich</h2>
+                            </div>
+                            <div class="grid-2">
+                                @foreach (var item in _relatedNews)
+                                {
+                                    <a href="/aktuelles/@item.Slug" class="card pub-teaser-card">
+                                        <span class="badge badge-gold" style="align-self:flex-start;">@item.PublishedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</span>
+                                        <h3 style="margin:0.35rem 0 0.2rem;">@item.Title</h3>
+                                        <p style="margin:0; color:var(--pub-muted); font-size:0.92rem;">@item.Summary</p>
+                                        <span class="pub-card-link">Lesen →</span>
+                                    </a>
+                                }
+                            </div>
+                        </section>
                     }
                 </div>
-            </section>
+
+                <aside class="pub-page-sidebar @(_page.HighlightSidebar ? "is-highlighted" : "")" aria-label="Zusätzliche Informationen">
+                    @foreach (var block in sidebarBlocks)
+                    {
+                        <CmsBlockRenderer Block="block" />
+                    }
+                </aside>
+            </div>
+        }
+        else
+        {
+            @foreach (var block in mainBlocks)
+            {
+                <CmsBlockRenderer Block="block" />
+            }
+
+            @if (_relatedNews.Count > 0)
+            {
+                <section class="pub-section">
+                    <div class="pub-section-head">
+                        <h2 class="pub-serif-h2">Aktuelles zu diesem Bereich</h2>
+                    </div>
+                    <div class="grid-2">
+                        @foreach (var item in _relatedNews)
+                        {
+                            <a href="/aktuelles/@item.Slug" class="card pub-teaser-card">
+                                <span class="badge badge-gold" style="align-self:flex-start;">@item.PublishedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</span>
+                                <h3 style="margin:0.35rem 0 0.2rem;">@item.Title</h3>
+                                <p style="margin:0; color:var(--pub-muted); font-size:0.92rem;">@item.Summary</p>
+                                <span class="pub-card-link">Lesen →</span>
+                            </a>
+                        }
+                    </div>
+                </section>
+            }
         }
     </div>
 }

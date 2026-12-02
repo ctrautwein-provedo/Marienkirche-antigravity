@@ -409,6 +409,8 @@ public sealed partial class CmsService
         bool isPublished,
         string? editorUserId,
         bool canEditCms,
+        bool hasSidebar = false,
+        bool highlightSidebar = false,
         CancellationToken ct = default)
     {
         EnsureEditor(canEditCms);
@@ -452,6 +454,8 @@ public sealed partial class CmsService
         page.SecondaryCtaUrl = TrimOrNull(secondaryCtaUrl);
         page.ParentPageId = parentPageId == page.Id ? null : parentPageId;
         page.ShowInMainNav = showInMainNav;
+        page.HasSidebar = hasSidebar;
+        page.HighlightSidebar = hasSidebar && highlightSidebar;
         page.SortOrder = sortOrder;
         page.IsPublished = isPublished;
         page.UpdatedAtUtc = DateTime.UtcNow;
@@ -490,6 +494,7 @@ public sealed partial class CmsService
         string? payloadJson,
         bool isVisible,
         bool canEditCms,
+        CmsBlockRegion region = CmsBlockRegion.Main,
         CancellationToken ct = default)
     {
         EnsureEditor(canEditCms);
@@ -503,17 +508,28 @@ public sealed partial class CmsService
         {
             block = await db.CmsBlocks.FirstOrDefaultAsync(b => b.Id == blockId.Value && b.CmsPageId == cmsPageId, ct)
                 ?? throw new InvalidOperationException("Baustein nicht gefunden.");
+
+            if (block.Region != region)
+            {
+                var maxOrder = await db.CmsBlocks
+                    .Where(b => b.CmsPageId == cmsPageId && b.Region == region)
+                    .Select(b => (int?)b.SortOrder)
+                    .MaxAsync(ct) ?? 0;
+                block.Region = region;
+                block.SortOrder = maxOrder + 1;
+            }
         }
         else
         {
             var maxOrder = await db.CmsBlocks
-                .Where(b => b.CmsPageId == cmsPageId)
+                .Where(b => b.CmsPageId == cmsPageId && b.Region == region)
                 .Select(b => (int?)b.SortOrder)
                 .MaxAsync(ct) ?? 0;
 
             block = new CmsBlock
             {
                 CmsPageId = cmsPageId,
+                Region = region,
                 SortOrder = maxOrder + 1
             };
             db.CmsBlocks.Add(block);
@@ -542,7 +558,7 @@ public sealed partial class CmsService
         if (current is null) return;
 
         var siblings = await db.CmsBlocks
-            .Where(b => b.CmsPageId == current.CmsPageId)
+            .Where(b => b.CmsPageId == current.CmsPageId && b.Region == current.Region)
             .OrderBy(b => b.SortOrder)
             .ThenBy(b => b.Id)
             .ToListAsync(ct);
