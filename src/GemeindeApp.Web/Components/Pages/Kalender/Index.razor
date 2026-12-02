@@ -62,33 +62,53 @@
         {
             var isCurrentMonth = day.Month == _monthStart.Month;
             var isToday = day == DateOnly.FromDateTime(DateTime.Today);
+            var isSelected = _selectedDay == day;
             var dayItems = FilteredOccurrences.Where(o => o.OccurrenceDate == day).ToList();
 
-            <div class="cal-cell @(isCurrentMonth ? "" : "muted") @(isToday ? "today" : "")">
+            <div class="cal-cell @(isCurrentMonth ? "" : "muted") @(isToday ? "today" : "") @(isSelected ? "selected" : "")"
+                 @onclick="() => ToggleDaySelection(day)">
                 <div class="cal-day-num">@day.Day</div>
                 @foreach (var item in dayItems.Take(3))
                 {
                     <div class="cal-pill @(item.IsWorshipService ? "worship" : "")"
                          title="@item.Title"
+                         @onclick:stopPropagation="true"
                          @onclick="() => _selectedOccurrence = item">
                         @item.StartLocal.ToString("HH:mm") @item.Title
                     </div>
                 }
                 @if (dayItems.Count > 3)
                 {
-                    <div style="font-size:0.74rem; color:var(--text-muted);">+@(dayItems.Count - 3) weitere</div>
+                    <div class="cal-more-count" style="font-size:0.74rem; color:var(--text-muted);">+@(dayItems.Count - 3) weitere</div>
+                }
+                @if (dayItems.Count > 0)
+                {
+                    <div class="cal-dots">
+                        @foreach (var dot in dayItems.Take(4))
+                        {
+                            <span class="cal-dot @(dot.IsWorshipService ? "worship" : "")"></span>
+                        }
+                    </div>
                 }
             </div>
         }
     </div>
 }
 
+@if (_selectedDay.HasValue)
+{
+    <div class="alert alert-info row-between" style="margin-bottom:1rem;">
+        <span>Termine am <strong>@_selectedDay.Value.ToString("dddd, dd.MM.yyyy", CultureInfo.GetCultureInfo("de-DE"))</strong></span>
+        <button type="button" class="btn btn-outline btn-sm" @onclick="() => _selectedDay = null">Alle Tage im Monat</button>
+    </div>
+}
+
 <div class="stack-sm">
-    @if (!FilteredOccurrences.Any())
+    @if (!DisplayedOccurrences.Any())
     {
-        <div class="card"><p style="margin:0; color:var(--text-muted);">Keine Termine in diesem Monat für den gewählten Filter.</p></div>
+        <div class="card"><p style="margin:0; color:var(--text-muted);">Keine Termine für den gewählten Zeitraum und Filter.</p></div>
     }
-    @foreach (var item in FilteredOccurrences)
+    @foreach (var item in DisplayedOccurrences)
     {
         <div class="card row-between">
             <div>
@@ -185,6 +205,7 @@
 @code {
     private CurrentUserContext? _user;
     private DateOnly _monthStart = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateOnly? _selectedDay;
     private List<DateOnly> _calendarGridDays = [];
     private IReadOnlyList<CalendarOccurrence> _occurrences = [];
     private CalendarOccurrence? _selectedOccurrence;
@@ -206,6 +227,16 @@
         _ => _occurrences
     };
 
+    private IEnumerable<CalendarOccurrence> DisplayedOccurrences =>
+        _selectedDay.HasValue
+            ? FilteredOccurrences.Where(o => o.OccurrenceDate == _selectedDay.Value)
+            : FilteredOccurrences;
+
+    private void ToggleDaySelection(DateOnly day)
+    {
+        _selectedDay = _selectedDay == day ? null : day;
+    }
+
     protected override async Task OnInitializedAsync()
     {
         _user = await UserContextService.ResolveAsync(AuthStateProvider);
@@ -226,18 +257,21 @@
 
     private async Task PrevMonthAsync()
     {
+        _selectedDay = null;
         _monthStart = _monthStart.AddMonths(-1);
         await LoadMonthAsync();
     }
 
     private async Task NextMonthAsync()
     {
+        _selectedDay = null;
         _monthStart = _monthStart.AddMonths(1);
         await LoadMonthAsync();
     }
 
     private async Task GoTodayAsync()
     {
+        _selectedDay = null;
         _monthStart = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
         await LoadMonthAsync();
     }

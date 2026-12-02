@@ -6,20 +6,28 @@
 @inject ParishLiveNotifier Notifier
 @inject IConfiguration Configuration
 
-<div class="mobile-header">
-    <a href="/" class="row-wrap" style="text-decoration:none; color:inherit;">
+<header class="mobile-header">
+    <a href="/" class="mobile-brand">
         <span class="brand-emblem" style="width:34px; height:34px; font-size:1.1rem;">✝</span>
-        <strong>@(Configuration["Parish:Name"] ?? "Kirchgemeinde")</strong>
+        <span class="mobile-brand-text">@(Configuration["Parish:Name"] ?? "Kirchgemeinde")</span>
     </a>
-    <button type="button" class="btn btn-outline btn-sm" @onclick="() => _mobileOpen = !_mobileOpen">
-        @(_mobileOpen ? "Schließen" : "Menü")
+    <button type="button"
+            class="btn btn-outline btn-sm"
+            aria-label="Navigationsmenü öffnen"
+            aria-expanded="@_mobileOpen"
+            @onclick="() => _mobileOpen = !_mobileOpen">
+        @(_mobileOpen ? "✕ Schließen" : "☰ Menü")
+        @if (!_mobileOpen && _unreadCount > 0)
+        {
+            <span class="badge badge-accent">@_unreadCount</span>
+        }
     </button>
-</div>
+</header>
 
 <aside class="sidebar">
     <div class="brand-box">
         <div class="brand-emblem">✝</div>
-        <div>
+        <div style="min-width:0;">
             <div class="brand-title">@(Configuration["Parish:Name"] ?? "Kirchgemeinde")</div>
             <div class="brand-subtitle">@(Configuration["Parish:Subtitle"] ?? "Gemeinsam Gemeinde leben")</div>
         </div>
@@ -48,19 +56,59 @@
 
 @if (_mobileOpen)
 {
-    <div class="mobile-nav-drawer open">
+    <div class="mobile-drawer-backdrop open" @onclick="() => _mobileOpen = false"></div>
+    <aside class="mobile-nav-drawer open" aria-label="Mobiles Menü">
+        <div class="row-between" style="padding-bottom:0.85rem; margin-bottom:0.5rem; border-bottom:1px solid var(--border-soft);">
+            <strong>Navigation</strong>
+            <button type="button" class="btn btn-outline btn-sm" @onclick="() => _mobileOpen = false">✕</button>
+        </div>
+
         @RenderLinks(closeOnClick: true)
+
         @if (_user is not null)
         {
-            <div style="margin-top:1.25rem; padding-top:1rem; border-top:1px solid var(--border-soft);" class="stack-sm">
-                <a href="/profil" class="btn btn-outline" @onclick="() => _mobileOpen = false">Mein Profil (@_user.DisplayName)</a>
+            <div style="margin-top:auto; padding-top:1rem; border-top:1px solid var(--border-soft);" class="stack-sm">
+                <a href="/profil" class="user-pill" style="text-decoration:none; color:inherit;" @onclick="() => _mobileOpen = false">
+                    <div class="avatar-circle">@GetInitials(_user.DisplayName)</div>
+                    <div style="min-width:0; flex:1;">
+                        <div style="font-weight:650; font-size:0.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">@_user.DisplayName</div>
+                        <div style="font-size:0.75rem; color:var(--text-muted);">Mein Profil &amp; Datenschutz</div>
+                    </div>
+                </a>
                 <form method="post" action="/auth/logout">
                     <button type="submit" class="btn btn-danger" style="width:100%;">Abmelden</button>
                 </form>
             </div>
         }
-    </div>
+    </aside>
 }
+
+<nav class="mobile-bottom-nav" aria-label="Schnellnavigation">
+    <NavLink class="mobile-bottom-link" href="/" Match="NavLinkMatch.All">
+        <span class="mobile-bottom-icon">🏠</span>
+        <span>Start</span>
+    </NavLink>
+    <NavLink class="mobile-bottom-link" href="/gottesdienste">
+        <span class="mobile-bottom-icon">⛪</span>
+        <span>Dienste</span>
+    </NavLink>
+    <NavLink class="mobile-bottom-link" href="/gruppen">
+        <span class="mobile-bottom-icon">🎵</span>
+        <span>Gruppen</span>
+    </NavLink>
+    <NavLink class="mobile-bottom-link" href="/kalender">
+        <span class="mobile-bottom-icon">📅</span>
+        <span>Kalender</span>
+    </NavLink>
+    <NavLink class="mobile-bottom-link" href="/chat">
+        <span class="mobile-bottom-icon">💬</span>
+        <span>Chat</span>
+        @if (_unreadCount > 0)
+        {
+            <span class="mobile-bottom-badge">@_unreadCount</span>
+        }
+    </NavLink>
+</nav>
 
 @code {
     private CurrentUserContext? _user;

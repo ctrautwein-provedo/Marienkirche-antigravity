@@ -178,9 +178,9 @@ else
 
                 <div style="border-top:1px solid var(--border-soft); padding-top:0.9rem;">
                     <h3 style="margin-bottom:0.5rem;">Neuen Posten / eigenen Beitrag eintragen</h3>
-                    <div class="row-wrap">
-                        <input class="form-control" style="flex:2; min-width:200px;" @bind="_newItemName" placeholder="z. B. Nudelsalat, Servietten oder Spüldienst" />
-                        <input class="form-control" style="flex:1; min-width:160px;" @bind="_newItemNote" placeholder="Hinweis (z. B. vegan, 14 Uhr)" />
+                    <div class="buffet-form-grid">
+                        <input class="form-control" @bind="_newItemName" placeholder="z. B. Nudelsalat, Servietten oder Spüldienst" />
+                        <input class="form-control" @bind="_newItemNote" placeholder="Hinweis (z. B. vegan, 14 Uhr)" />
                         <label class="checkbox-row">
                             <input type="checkbox" @bind="_claimNewImmediately" />
                             <span>Bringe ich selbst mit</span>

@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using GemeindeApp.Core.Authorization;
-using GemeindeApp.Core.Entities;
 using GemeindeApp.Infrastructure.Data;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -33,21 +32,54 @@ public sealed class UserContextService
         }
 
         var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (string.IsNullOrEmpty(userId))
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var user = string.IsNullOrEmpty(userId)
+            ? null
+            : await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+
+        var healedByEmail = false;
+        if (user is null)
+        {
+            var email = principal.FindFirstValue(ClaimTypes.Email) ?? principal.Identity?.Name;
+            if (!string.IsNullOrWhiteSpace(email))
+            {
+                var normalized = email.Trim().ToUpperInvariant();
+                user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.NormalizedEmail == normalized);
+                healedByEmail = user is not null;
+            }
+        }
+
+        if (user is null || !user.IsActive)
         {
             return null;
         }
 
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        bool isAdmin;
+        bool isPlaner;
 
-        var isAdmin = principal.IsInRole(AppRoles.Admin);
-        var isPlaner = principal.IsInRole(AppRoles.GottesdienstPlaner);
+        if (healedByEmail)
+        {
+            var roleNames = await (
+                from ur in db.UserRoles.AsNoTracking()
+                join r in db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                where ur.UserId == user.Id
+                select r.Name
+            ).ToListAsync();
+
+            isAdmin = roleNames.Contains(AppRoles.Admin);
+            isPlaner = roleNames.Contains(AppRoles.GottesdienstPlaner);
+        }
+        else
+        {
+            isAdmin = principal.IsInRole(AppRoles.Admin);
+            isPlaner = principal.IsInRole(AppRoles.GottesdienstPlaner);
+        }
 
         return new CurrentUserContext(
-            UserId: userId,
-            Email: user?.Email ?? principal.FindFirstValue(ClaimTypes.Email) ?? "",
-            DisplayName: user?.DisplayName is { Length: > 0 } dn ? dn : (principal.Identity.Name ?? "Mitglied"),
+            UserId: user.Id,
+            Email: user.Email ?? principal.FindFirstValue(ClaimTypes.Email) ?? "",
+            DisplayName: user.DisplayName is { Length: > 0 } dn ? dn : (principal.Identity?.Name ?? "Mitglied"),
             IsAdmin: isAdmin,
             CanPlanWorship: isAdmin || isPlaner);
     }

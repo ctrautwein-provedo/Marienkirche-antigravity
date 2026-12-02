@@ -66,7 +66,7 @@
 
     <div class="card table-wrap">
         <h2>Registrierte Gemeindemitglieder</h2>
-        <table class="parish-table">
+        <table class="parish-table responsive-table">
             <thead>
                 <tr>
                     <th>Name</th>
@@ -80,9 +80,9 @@
                 @foreach (var row in _userRows)
                 {
                     <tr>
-                        <td><strong>@row.User.DisplayName</strong></td>
-                        <td>@row.User.Email</td>
-                        <td>
+                        <td class="td-primary"><strong>@row.User.DisplayName</strong></td>
+                        <td data-label="E-Mail" class="break-word">@row.User.Email</td>
+                        <td data-label="Opt-In">
                             @if (row.User.EmailConfirmed)
                             {
                                 <span class="badge badge-success">Opt-In bestätigt</span>
@@ -92,7 +92,7 @@
                                 <span class="badge badge-gold">Ausstehend</span>
                             }
                         </td>
-                        <td>
+                        <td data-label="Rollen">
                             <div class="row-wrap">
                                 @foreach (var r in row.Roles)
                                 {
@@ -100,7 +100,7 @@
                                 }
                             </div>
                         </td>
-                        <td>
+                        <td data-label="Berechtigungen">
                             <div class="row-wrap">
                                 <button type="button" class="btn btn-outline btn-sm" @onclick="() => ToggleRoleAsync(row.User, AppRoles.GottesdienstPlaner)">
                                     @(row.Roles.Contains(AppRoles.GottesdienstPlaner) ? "− GD-Planer" : "+ GD-Planer")
@@ -118,7 +118,7 @@
 
     <div class="card table-wrap">
         <h2>Einladungen (@_invitations.Count)</h2>
-        <table class="parish-table">
+        <table class="parish-table responsive-table">
             <thead>
                 <tr>
                     <th>E-Mail</th>
@@ -132,10 +132,10 @@
                 @foreach (var inv in _invitations)
                 {
                     <tr>
-                        <td>@inv.Email</td>
-                        <td>@inv.AssignedRole</td>
-                        <td>@(inv.TargetGroup?.Name ?? "–")</td>
-                        <td>
+                        <td class="td-primary break-word"><strong>@inv.Email</strong></td>
+                        <td data-label="Rolle">@inv.AssignedRole</td>
+                        <td data-label="Zielgruppe">@(inv.TargetGroup?.Name ?? "–")</td>
+                        <td data-label="Status">
                             @if (inv.AcceptedAt.HasValue)
                             {
                                 <span class="badge badge-success">Angenommen</span>
@@ -149,7 +149,7 @@
                                 <span class="badge badge-gold">Offen</span>
                             }
                         </td>
-                        <td>
+                        <td data-label="Link" class="break-word">
                             @if (!inv.AcceptedAt.HasValue)
                             {
                                 <a href="/konto/einladung/@inv.Token">/konto/einladung/@inv.Token[..8]…</a>

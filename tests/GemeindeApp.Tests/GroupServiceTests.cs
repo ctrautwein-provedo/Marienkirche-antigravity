@@ -1,12 +1,30 @@
 using GemeindeApp.Core.Entities;
 using GemeindeApp.Infrastructure.Realtime;
 using GemeindeApp.Infrastructure.Services;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace GemeindeApp.Tests;
 
 public class GroupServiceTests
 {
+    [Fact]
+    public async Task JoinGroup_WithNonExistentUserId_FailsForeignKeyConstraint_WhileValidUserSucceeds()
+    {
+        using var factory = new TestDbFactory();
+        var leader = await factory.CreateUserAsync("u-leader", "leader@test.de", "Leitung");
+        var member = await factory.CreateUserAsync("u-member", "member@test.de", "Mitglied");
+
+        var svc = new GroupService(factory, new ParishLiveNotifier());
+        var group = await svc.CreateGroupAsync("Kurrende", "Kinderchor", GroupCategory.Musik, isOpen: true, null, null, leader.Id, isAdmin: true);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            svc.JoinOrRequestGroupAsync(group.Id, "stale-nonexistent-user-id"));
+
+        var status = await svc.JoinOrRequestGroupAsync(group.Id, member.Id);
+        Assert.Equal(MembershipStatus.Active, status);
+    }
+
     [Fact]
     public async Task OpenGroup_JoinBecomesImmediatelyActive_ClosedGroup_JoinBecomesPendingAndRequiresLeaderApproval()
     {

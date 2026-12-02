@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using GemeindeApp.Core.Entities;
 using GemeindeApp.Infrastructure.Data;
 using GemeindeApp.Infrastructure.Realtime;
@@ -5,8 +6,10 @@ using GemeindeApp.Infrastructure.Services;
 using GemeindeApp.Web.Components;
 using GemeindeApp.Web.Endpoints;
 using GemeindeApp.Web.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,8 +23,24 @@ builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(keysDir))
     .SetApplicationName("GemeindeApp");
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+var rawConnectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? "Data Source=App_Data/gemeinde.db";
+var sqliteBuilder = new SqliteConnectionStringBuilder(rawConnectionString)
+{
+    DefaultTimeout = 10,
+    ForeignKeys = true
+};
+if (!string.IsNullOrWhiteSpace(sqliteBuilder.DataSource)
+    && sqliteBuilder.DataSource != ":memory:"
+    && !Path.IsPathRooted(sqliteBuilder.DataSource))
+{
+    sqliteBuilder.DataSource = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, sqliteBuilder.DataSource));
+}
+if (Path.GetDirectoryName(sqliteBuilder.DataSource) is { Length: > 0 } dbDir)
+{
+    Directory.CreateDirectory(dbDir);
+}
+var connectionString = sqliteBuilder.ToString();
 
 builder.Services.AddDbContext<ApplicationDbContext>(
     options => options.UseSqlite(connectionString),
@@ -50,6 +69,40 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.AccessDeniedPath = "/konto/zugriff-verweigert";
     options.SlidingExpiration = true;
     options.ExpireTimeSpan = TimeSpan.FromDays(14);
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+        var userManager = context.HttpContext.RequestServices.GetRequiredService<UserManager<ApplicationUser>>();
+        var signInManager = context.HttpContext.RequestServices.GetRequiredService<SignInManager<ApplicationUser>>();
+
+        var user = string.IsNullOrEmpty(userId) ? null : await userManager.FindByIdAsync(userId);
+        if (user is null)
+        {
+            var email = context.Principal?.FindFirstValue(ClaimTypes.Email) ?? context.Principal?.Identity?.Name;
+            if (!string.IsNullOrWhiteSpace(email))
+            {
+                user = await userManager.FindByEmailAsync(email.Trim());
+            }
+
+            if (user is not null && user.IsActive)
+            {
+                var freshPrincipal = await signInManager.CreateUserPrincipalAsync(user);
+                context.ReplacePrincipal(freshPrincipal);
+                context.ShouldRenew = true;
+                return;
+            }
+
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+            return;
+        }
+
+        if (!user.IsActive)
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+        }
+    };
 });
 
 var authBuilder = builder.Services.AddAuthentication();

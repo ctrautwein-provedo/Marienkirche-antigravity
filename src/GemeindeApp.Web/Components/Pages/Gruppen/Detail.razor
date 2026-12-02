@@ -217,8 +217,8 @@ else
                 <div class="grid-2">
                     <div class="card">
                         <h3>Bestehendes Mitglied hinzufügen</h3>
-                        <div class="row-wrap">
-                            <select class="form-control" style="flex:1;" @bind="_addExistingUserId">
+                        <div class="responsive-input-row">
+                            <select class="form-control" @bind="_addExistingUserId">
                                 <option value="">– Mitglied auswählen –</option>
                                 @foreach (var candidate in _nonMembers)
                                 {
@@ -231,13 +231,13 @@ else
 
                     <div class="card">
                         <h3>Per E-Mail in Gruppe einladen</h3>
-                        <div class="row-wrap">
-                            <input type="email" class="form-control" style="flex:1;" @bind="_inviteEmail" placeholder="neue.person@beispiel.de" />
+                        <div class="responsive-input-row">
+                            <input type="email" class="form-control" @bind="_inviteEmail" placeholder="neue.person@beispiel.de" />
                             <button type="button" class="btn btn-primary btn-sm" @onclick="InviteByEmailAsync">Einladen</button>
                         </div>
                         @if (!string.IsNullOrEmpty(_invitePreviewLink))
                         {
-                            <div style="margin-top:0.5rem; font-size:0.84rem;">
+                            <div style="margin-top:0.5rem; font-size:0.84rem;" class="break-word">
                                 Einladungslink: <a href="@_invitePreviewLink">@_invitePreviewLink</a>
                             </div>
                         }
@@ -246,7 +246,7 @@ else
             }
 
             <div class="card table-wrap">
-                <table class="parish-table">
+                <table class="parish-table responsive-table">
                     <thead>
                         <tr>
                             <th>Name</th>
@@ -262,8 +262,8 @@ else
                         @foreach (var m in _activeMembers)
                         {
                             <tr>
-                                <td><strong>@m.User.DisplayName</strong></td>
-                                <td>
+                                <td class="td-primary"><strong>@m.User.DisplayName</strong></td>
+                                <td data-label="Rolle">
                                     @if (m.Role == GroupMemberRole.Leader)
                                     {
                                         <span class="badge badge-primary">★ Gruppenleitung</span>
@@ -273,7 +273,7 @@ else
                                         <span class="badge">Mitglied</span>
                                     }
                                 </td>
-                                <td style="font-size:0.88rem; color:var(--text-muted);">
+                                <td data-label="Kontakt" class="break-word" style="font-size:0.88rem; color:var(--text-muted);">
                                     @m.User.Email
                                     @if (m.User.PhoneVisibleToMembers && !string.IsNullOrWhiteSpace(m.User.PhoneNumber))
                                     {
@@ -282,7 +282,7 @@ else
                                 </td>
                                 @if (_canManage)
                                 {
-                                    <td>
+                                    <td data-label="Aktionen">
                                         <div class="row-wrap">
                                             @if (m.Role == GroupMemberRole.Member)
                                             {
@@ -532,10 +532,19 @@ else
 
     private async Task JoinAsync()
     {
-        if (_user is null) return;
-        var status = await GroupService.JoinOrRequestGroupAsync(Id, _user.UserId);
-        _toast = status == MembershipStatus.Active ? "Willkommen in der Gruppe!" : "Beitrittsanfrage wurde gesendet.";
-        await LoadGroupAsync();
+        if (_user is null)
+        {
+            Navigation.NavigateTo("/konto/login", forceLoad: true);
+            return;
+        }
+        _error = null;
+        try
+        {
+            var status = await GroupService.JoinOrRequestGroupAsync(Id, _user.UserId);
+            _toast = status == MembershipStatus.Active ? "Willkommen in der Gruppe!" : "Beitrittsanfrage wurde gesendet.";
+            await LoadGroupAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
     }
 
     private async Task LeaveAsync()

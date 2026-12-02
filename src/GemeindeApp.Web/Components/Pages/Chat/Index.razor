@@ -30,7 +30,7 @@
     <div class="alert alert-error">@_error</div>
 }
 
-<div class="chat-shell">
+<div class="chat-shell @(_mobileShowChannelList ? "mobile-list-active" : "mobile-chat-active")">
     <aside class="chat-channels">
         <div class="nav-section-label" style="padding-top:0.2rem;">Öffentliche Kanäle</div>
         @foreach (var summary in _channels.Where(c => !c.Channel.IsDirectMessage && !c.Channel.GroupId.HasValue))
@@ -58,13 +58,18 @@
         }
         else
         {
-            <div style="padding:0.9rem 1.2rem; border-bottom:1px solid var(--border-soft); background:var(--bg-warm-tint);" class="row-between">
-                <div>
-                    <strong style="font-size:1.05rem;">@_activeChannel.DisplayTitle</strong>
-                    @if (!string.IsNullOrWhiteSpace(_activeChannel.Channel.Topic))
-                    {
-                        <div style="font-size:0.84rem; color:var(--text-muted);">@_activeChannel.Channel.Topic</div>
-                    }
+            <div style="padding:0.85rem 1rem; border-bottom:1px solid var(--border-soft); background:var(--bg-warm-tint);" class="row-between">
+                <div class="row-wrap" style="min-width:0; flex:1;">
+                    <button type="button" class="btn btn-outline btn-sm mobile-only-inline" @onclick="() => _mobileShowChannelList = true">
+                        ← Kanäle
+                    </button>
+                    <div style="min-width:0;">
+                        <strong style="font-size:1.05rem; display:block;">@_activeChannel.DisplayTitle</strong>
+                        @if (!string.IsNullOrWhiteSpace(_activeChannel.Channel.Topic))
+                        {
+                            <div style="font-size:0.84rem; color:var(--text-muted);">@_activeChannel.Channel.Topic</div>
+                        }
+                    </div>
                 </div>
                 @if (_activeChannel.Channel.GroupId.HasValue)
                 {
@@ -181,6 +186,7 @@
 
     private bool _showDmModal;
     private List<ApplicationUser> _allMembers = [];
+    private bool _mobileShowChannelList;
 
     protected override async Task OnInitializedAsync()
     {
@@ -216,6 +222,7 @@
     {
         if (_user is null) return;
         _error = null;
+        _mobileShowChannelList = false;
         _activeChannel = _channels.FirstOrDefault(c => c.Channel.Id == channelId);
         if (_activeChannel is null) return;
 

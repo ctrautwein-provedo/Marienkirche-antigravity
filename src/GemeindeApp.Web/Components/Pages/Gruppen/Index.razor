@@ -4,6 +4,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject UserContextService UserContextService
 @inject GroupService GroupService
+@inject NavigationManager Navigation
 
 <PageTitle>Gruppen &amp; Kreise – Gemeindeportal</PageTitle>
 
@@ -27,7 +28,7 @@
     <div class="alert alert-error">@_error</div>
 }
 
-<div class="row-wrap" style="margin-bottom:1.25rem;">
+<div class="filter-strip">
     <button type="button" class="tab-btn @(_selectedCategory is null ? "active" : "")" @onclick="() => _selectedCategory = null">Alle</button>
     @foreach (var cat in Enum.GetValues<GroupCategory>())
     {
@@ -172,7 +173,11 @@
 
     private async Task JoinAsync(int groupId)
     {
-        if (_user is null) return;
+        if (_user is null)
+        {
+            Navigation.NavigateTo("/konto/login", forceLoad: true);
+            return;
+        }
         _toast = null;
         _error = null;
         try

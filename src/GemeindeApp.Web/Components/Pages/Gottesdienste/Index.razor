@@ -67,7 +67,7 @@
             </div>
 
             <div class="table-wrap">
-                <table class="parish-table">
+                <table class="parish-table responsive-table">
                     <thead>
                         <tr>
                             <th>Dienst / Rolle</th>
@@ -82,14 +82,14 @@
                             var isMine = _user is not null && slot.AssignedUserId == _user.UserId;
                             var isOpen = slot.AssignedUserId is null && slot.AssignedGroupId is null;
                             <tr>
-                                <td>
+                                <td class="td-primary">
                                     <strong>@slot.DisplayRoleName</strong>
                                     @if (!string.IsNullOrWhiteSpace(slot.Notes))
                                     {
                                         <div style="font-size:0.82rem; color:var(--text-muted);">@slot.Notes</div>
                                     }
                                 </td>
-                                <td>
+                                <td data-label="Verantwortlich">
                                     @if (slot.AssignedGroup is not null)
                                     {
                                         <a href="/gruppen/@slot.AssignedGroup.Id">🎵 @slot.AssignedGroup.Name</a>
@@ -103,7 +103,7 @@
                                         <span style="color:var(--text-muted);">Noch offen</span>
                                     }
                                 </td>
-                                <td>
+                                <td data-label="Status">
                                     @switch (slot.Status)
                                     {
                                         case AssignmentStatus.Confirmed:
@@ -120,7 +120,7 @@
                                             break;
                                     }
                                 </td>
-                                <td>
+                                <td data-label="Mitmachen">
                                     @if (isOpen && slot.AllowSelfSignup)
                                     {
                                         <button type="button" class="btn btn-primary btn-sm" @onclick="() => SelfSignupAsync(slot.Id)">
@@ -245,12 +245,12 @@
                             </div>
                         </div>
                         <div class="row-between" style="margin-top:0.5rem;">
-                            <div class="row-wrap" style="flex:1;">
+                            <div class="slot-extra-grid">
                                 @if (slot.RoleType == ServiceRoleType.Sonstiges)
                                 {
-                                    <input class="form-control" style="max-width:200px;" @bind="slot.CustomTitle" placeholder="Rollenbezeichnung" />
+                                    <input class="form-control" @bind="slot.CustomTitle" placeholder="Rollenbezeichnung" />
                                 }
-                                <input class="form-control" style="max-width:260px;" @bind="slot.Notes" placeholder="Notiz (z. B. Lesungstext)" />
+                                <input class="form-control" @bind="slot.Notes" placeholder="Notiz (z. B. Lesungstext)" />
                                 <label class="checkbox-row">
                                     <input type="checkbox" @bind="slot.AllowSelfSignup" />
                                     <span>Selbsteintragung erlauben</span>
