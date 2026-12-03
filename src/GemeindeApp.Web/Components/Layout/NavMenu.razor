@@ -6,6 +6,7 @@
 @inject ChatService ChatService
 @inject ParishLiveNotifier Notifier
 @inject OnboardingUiState OnboardingUi
+@inject NavigationManager NavigationManager
 @inject IJSRuntime JS
 @inject IConfiguration Configuration
 
@@ -14,44 +15,75 @@
         <span class="brand-emblem" style="width:34px; height:34px; font-size:1.1rem;">✝</span>
         <span class="mobile-brand-text">@(Configuration["Parish:Name"] ?? "Kirchgemeinde")</span>
     </a>
-    <button type="button"
-            class="btn btn-outline btn-sm"
-            aria-label="Navigationsmenü öffnen"
-            aria-expanded="@_mobileOpen"
-            @onclick="() => _mobileOpen = !_mobileOpen">
-        @(_mobileOpen ? "✕ Schließen" : "☰ Menü")
-        @if (!_mobileOpen && _unreadCount > 0)
+    <div class="mobile-header-actions">
+        @if (_user is not null)
         {
-            <span class="badge badge-accent">@_unreadCount</span>
+            <a href="/profil"
+               class="mobile-avatar-link"
+               title="Mein Profil (@_user.DisplayName)"
+               aria-label="Mein Profil">
+                @GetInitials(_user.DisplayName)
+            </a>
         }
-    </button>
+        <button type="button"
+                class="btn btn-outline btn-sm mobile-header-menu-btn"
+                aria-label="Navigationsmenü öffnen"
+                aria-expanded="@_mobileOpen"
+                @onclick="ToggleMobileDrawerAsync">
+            @(_mobileOpen ? "✕ Schließen" : "☰ Menü")
+            @if (!_mobileOpen && _unreadCount > 0)
+            {
+                <span class="badge badge-accent">@_unreadCount</span>
+            }
+        </button>
+    </div>
 </header>
 
-<aside class="sidebar">
-    <div class="brand-box">
-        <div class="brand-emblem">✝</div>
-        <div style="min-width:0;">
-            <div class="brand-title">@(Configuration["Parish:Name"] ?? "Kirchgemeinde")</div>
-            <div class="brand-subtitle">@(Configuration["Parish:Subtitle"] ?? "Gemeinsam Gemeinde leben")</div>
-        </div>
+<aside class="sidebar @(_sidebarCollapsed ? "is-collapsed" : "")" aria-label="Portal-Navigation">
+    <div class="sidebar-header">
+        <a href="/portal" class="brand-box" title="@(Configuration["Parish:Name"] ?? "Kirchgemeinde")">
+            <div class="brand-emblem">✝</div>
+            <div class="brand-text-wrap">
+                <div class="brand-title">@(Configuration["Parish:Name"] ?? "Kirchgemeinde")</div>
+                <div class="brand-subtitle">@(Configuration["Parish:Subtitle"] ?? "Gemeinsam Gemeinde leben")</div>
+            </div>
+        </a>
+        <button type="button"
+                class="sidebar-collapse-btn"
+                title="@(_sidebarCollapsed ? "Seitenleiste ausklappen" : "Seitenleiste einklappen")"
+                aria-label="@(_sidebarCollapsed ? "Seitenleiste ausklappen" : "Seitenleiste einklappen")"
+                aria-expanded="@(!_sidebarCollapsed)"
+                @onclick="ToggleSidebarCollapsedAsync">
+            @(_sidebarCollapsed ? "»" : "«")
+        </button>
     </div>
 
-    @RenderLinks(closeOnClick: false)
+    <div class="sidebar-scroll">
+        @RenderLinks(isMobileDrawer: false)
+    </div>
 
     @if (_user is not null)
     {
         <div class="sidebar-footer">
-            <a href="/profil" class="@ProfilePillClass()" style="text-decoration:none; color:inherit;">
+            <a href="/profil"
+               class="@ProfilePillClass()"
+               title="@_user.DisplayName – Mein Profil & Datenschutz">
                 <div class="avatar-circle">@GetInitials(_user.DisplayName)</div>
-                <div style="min-width:0; flex:1;">
-                    <div style="font-weight:650; font-size:0.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">@_user.DisplayName</div>
-                    <div style="font-size:0.75rem; color:var(--text-muted);">
+                <div class="user-pill-meta">
+                    <div class="user-pill-name">@_user.DisplayName</div>
+                    <div class="user-pill-role">
                         @(_user.IsAdmin ? "Admin" : _user.CanAccessKirchenvorstand ? "Kirchenvorstand" : _user.CanPlanWorship ? "GD-Planer" : "Gemeindemitglied")
                     </div>
                 </div>
             </a>
-            <form method="post" action="/auth/logout">
-                <button type="submit" class="btn btn-outline btn-sm" style="width:100%;">Abmelden</button>
+            <form method="post" action="/auth/logout" class="sidebar-logout-form">
+                <button type="submit"
+                        class="sidebar-logout-btn"
+                        title="Abmelden"
+                        aria-label="Abmelden">
+                    <span aria-hidden="true">⎋</span>
+                    <span class="sidebar-logout-label">Abmelden</span>
+                </button>
             </form>
         </div>
     }
@@ -59,27 +91,43 @@
 
 @if (_mobileOpen)
 {
-    <div class="mobile-drawer-backdrop open" @onclick="() => _mobileOpen = false"></div>
-    <aside class="mobile-nav-drawer open" aria-label="Mobiles Menü">
-        <div class="row-between" style="padding-bottom:0.85rem; margin-bottom:0.5rem; border-bottom:1px solid var(--border-soft);">
-            <strong>Navigation</strong>
-            <button type="button" class="btn btn-outline btn-sm" @onclick="() => _mobileOpen = false">✕</button>
+    <div class="mobile-drawer-backdrop open" @onclick="CloseMobileDrawerAsync"></div>
+    <aside class="mobile-nav-drawer open"
+           role="dialog"
+           aria-modal="true"
+           aria-label="Mobiles Menü"
+           tabindex="0"
+           @onkeydown="HandleDrawerKeyDownAsync">
+        <div class="mobile-drawer-header">
+            <div class="row-wrap" style="gap:0.5rem;">
+                <strong>Navigation</strong>
+            </div>
+            <button type="button"
+                    class="btn btn-outline btn-sm"
+                    aria-label="Menü schließen"
+                    @onclick="CloseMobileDrawerAsync">
+                ✕
+            </button>
         </div>
 
-        @RenderLinks(closeOnClick: true)
+        <div class="mobile-drawer-scroll">
+            @RenderLinks(isMobileDrawer: true)
+        </div>
 
         @if (_user is not null)
         {
-            <div style="margin-top:auto; padding-top:1rem; border-top:1px solid var(--border-soft);" class="stack-sm">
-                <a href="/profil" class="user-pill" style="text-decoration:none; color:inherit;" @onclick="() => _mobileOpen = false">
+            <div class="mobile-drawer-footer">
+                <a href="/profil"
+                   class="@ProfilePillClass()"
+                   @onclick="CloseMobileDrawerAsync">
                     <div class="avatar-circle">@GetInitials(_user.DisplayName)</div>
-                    <div style="min-width:0; flex:1;">
-                        <div style="font-weight:650; font-size:0.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">@_user.DisplayName</div>
-                        <div style="font-size:0.75rem; color:var(--text-muted);">Mein Profil &amp; Datenschutz</div>
+                    <div class="user-pill-meta">
+                        <div class="user-pill-name">@_user.DisplayName</div>
+                        <div class="user-pill-role">Mein Profil &amp; Datenschutz</div>
                     </div>
                 </a>
                 <form method="post" action="/auth/logout">
-                    <button type="submit" class="btn btn-danger" style="width:100%;">Abmelden</button>
+                    <button type="submit" class="btn btn-danger btn-sm" style="width:100%;">Abmelden</button>
                 </form>
             </div>
         }
@@ -87,23 +135,19 @@
 }
 
 <nav class="mobile-bottom-nav" aria-label="Schnellnavigation">
-    <NavLink class="mobile-bottom-link" href="/portal" Match="NavLinkMatch.All">
+    <NavLink class="mobile-bottom-link" href="/portal" Match="NavLinkMatch.All" @onclick="CloseMobileDrawerAsync">
         <span class="mobile-bottom-icon">🏠</span>
         <span>Start</span>
     </NavLink>
-    <NavLink class="mobile-bottom-link" href="/gottesdienste">
+    <NavLink class="mobile-bottom-link" href="/gottesdienste" @onclick="CloseMobileDrawerAsync">
         <span class="mobile-bottom-icon">⛪</span>
         <span>Dienste</span>
     </NavLink>
-    <NavLink class="mobile-bottom-link" href="/gruppen">
-        <span class="mobile-bottom-icon">🎵</span>
-        <span>Gruppen</span>
-    </NavLink>
-    <NavLink class="mobile-bottom-link" href="/kalender">
+    <NavLink class="mobile-bottom-link" href="/kalender" @onclick="CloseMobileDrawerAsync">
         <span class="mobile-bottom-icon">📅</span>
         <span>Kalender</span>
     </NavLink>
-    <NavLink class="mobile-bottom-link" href="/chat">
+    <NavLink class="mobile-bottom-link" href="/chat" @onclick="CloseMobileDrawerAsync">
         <span class="mobile-bottom-icon">💬</span>
         <span>Chat</span>
         @if (_unreadCount > 0)
@@ -111,21 +155,40 @@
             <span class="mobile-bottom-badge">@_unreadCount</span>
         }
     </NavLink>
+    <button type="button"
+            class="mobile-bottom-link mobile-bottom-btn @(_mobileOpen ? "active" : "")"
+            aria-label="Weitere Bereiche öffnen"
+            aria-expanded="@_mobileOpen"
+            @onclick="ToggleMobileDrawerAsync">
+        <span class="mobile-bottom-icon">@(_mobileOpen ? "✕" : "☰")</span>
+        <span>Mehr</span>
+    </button>
 </nav>
 
 @code {
+    private const string SectionKirchenvorstand = "kv";
+    private const string SectionCms = "cms";
+    private const string SectionAdmin = "admin";
+
     private CurrentUserContext? _user;
     private int _unreadCount;
     private int _refreshVersion;
     private bool _mobileOpen;
+    private bool _sidebarCollapsed;
+    private string? _openRoleSection;
     private bool _disposed;
+
     private IJSObjectReference? _badgeModule;
+    private IJSObjectReference? _navModule;
     private DotNetObjectReference<NavMenu>? _dotNetRef;
 
     protected override async Task OnInitializedAsync()
     {
         Notifier.OnTopicChanged += HandleTopicChanged;
         OnboardingUi.OnChange += HandleOnboardingChanged;
+        NavigationManager.LocationChanged += HandleLocationChanged;
+
+        SyncOpenSectionFromUrl(NavigationManager.Uri);
         await RefreshAsync();
     }
 
@@ -147,11 +210,148 @@
         {
             // Ignore JS interop failures during reconnect/disconnect
         }
+
+        try
+        {
+            _navModule = await JS.InvokeAsync<IJSObjectReference>("import", "/js/nav-ergonomics.js");
+            var savedCollapsed = await _navModule.InvokeAsync<bool>("getSidebarCollapsed");
+            if (savedCollapsed != _sidebarCollapsed && !_disposed)
+            {
+                _sidebarCollapsed = savedCollapsed;
+                StateHasChanged();
+            }
+        }
+        catch
+        {
+            // Ignore JS interop failures during reconnect/disconnect
+        }
+    }
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (_disposed) return;
+
+        var wasOpen = _mobileOpen;
+        _mobileOpen = false;
+        SyncOpenSectionFromUrl(e.Location);
+
+        _ = InvokeAsync(async () =>
+        {
+            if (wasOpen)
+            {
+                await SetBodyDrawerLockAsync(false);
+            }
+            StateHasChanged();
+        });
     }
 
     private void HandleOnboardingChanged()
     {
+        if (_disposed) return;
+
+        var highlightHref = OnboardingUi.ActiveHighlightHref;
+        if (!string.IsNullOrWhiteSpace(highlightHref))
+        {
+            var section = DetectRoleSection(highlightHref);
+            if (section is not null)
+            {
+                _openRoleSection = section;
+            }
+        }
+
         _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void SyncOpenSectionFromUrl(string uri)
+    {
+        var relative = "/" + NavigationManager.ToBaseRelativePath(uri).TrimStart('/');
+        var section = DetectRoleSection(relative);
+        if (section is not null)
+        {
+            _openRoleSection = section;
+        }
+    }
+
+    private static string? DetectRoleSection(string relativePath)
+    {
+        if (relativePath.StartsWith("/kirchenvorstand", StringComparison.OrdinalIgnoreCase)
+            || relativePath.Contains("bereich=kirchenvorstand", StringComparison.OrdinalIgnoreCase))
+        {
+            return SectionKirchenvorstand;
+        }
+
+        if (relativePath.StartsWith("/cms", StringComparison.OrdinalIgnoreCase))
+        {
+            return SectionCms;
+        }
+
+        if (relativePath.StartsWith("/admin", StringComparison.OrdinalIgnoreCase))
+        {
+            return SectionAdmin;
+        }
+
+        return null;
+    }
+
+    private void ToggleRoleSection(string section)
+    {
+        _openRoleSection = _openRoleSection == section ? null : section;
+    }
+
+    private bool IsRoleSectionActive(string section)
+    {
+        var relative = "/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri).TrimStart('/');
+        return DetectRoleSection(relative) == section;
+    }
+
+    private async Task ToggleSidebarCollapsedAsync()
+    {
+        _sidebarCollapsed = !_sidebarCollapsed;
+        if (_navModule is not null)
+        {
+            try
+            {
+                await _navModule.InvokeVoidAsync("setSidebarCollapsed", _sidebarCollapsed);
+            }
+            catch
+            {
+                // Ignore transient JS interop errors
+            }
+        }
+    }
+
+    private async Task ToggleMobileDrawerAsync()
+    {
+        _mobileOpen = !_mobileOpen;
+        await SetBodyDrawerLockAsync(_mobileOpen);
+    }
+
+    private async Task CloseMobileDrawerAsync()
+    {
+        if (!_mobileOpen) return;
+        _mobileOpen = false;
+        await SetBodyDrawerLockAsync(false);
+    }
+
+    private async Task HandleDrawerKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            await CloseMobileDrawerAsync();
+        }
+    }
+
+    private async Task SetBodyDrawerLockAsync(bool locked)
+    {
+        if (_navModule is null || _disposed) return;
+        try
+        {
+            await _navModule.InvokeVoidAsync("setDrawerOpen", locked);
+        }
+        catch
+        {
+            // Ignore transient JS interop errors
+        }
     }
 
     private string NavClass(string href)
@@ -241,109 +441,178 @@
         _ = InvokeAsync(RefreshUnreadCountAsync);
     }
 
-    private RenderFragment RenderLinks(bool closeOnClick) => __builder =>
+    private RenderFragment RenderLinks(bool isMobileDrawer) => __builder =>
     {
-        <nav class="nav-list" style="margin-bottom:0.35rem;">
-            <a class="nav-link" href="/" style="background:var(--bg-warm-tint);" @onclick="() => CloseIfMobile(closeOnClick)">
-                <span class="nav-link-left">🌐 <span>Öffentliche Webseite</span></span>
-                <span style="font-size:0.8rem; color:var(--text-muted);">↗</span>
+        <nav class="nav-list" style="margin-bottom:0.25rem;">
+            <a class="nav-link nav-link-public"
+               href="/"
+               title="Öffentliche Webseite"
+               @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                <span class="nav-link-left">
+                    <span class="nav-icon" aria-hidden="true">🌐</span>
+                    <span class="nav-text">Öffentliche Webseite</span>
+                </span>
+                <span class="nav-external-arrow" aria-hidden="true">↗</span>
             </a>
         </nav>
 
         <div class="nav-section-label">Gemeindeleben</div>
         <nav class="nav-list">
-            <NavLink class="@NavClass("/portal")" href="/portal" Match="NavLinkMatch.All" @onclick="() => CloseIfMobile(closeOnClick)">
-                <span class="nav-link-left">🏠 <span>Mein Gemeindeleben</span></span>
+            <NavLink class="@NavClass("/portal")" href="/portal" Match="NavLinkMatch.All" title="Mein Gemeindeleben" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">🏠</span><span class="nav-text">Mein Gemeindeleben</span></span>
             </NavLink>
-            <NavLink class="@NavClass("/gottesdienste")" href="/gottesdienste" @onclick="() => CloseIfMobile(closeOnClick)">
-                <span class="nav-link-left">⛪ <span>Gottesdienste</span></span>
+            <NavLink class="@NavClass("/gottesdienste")" href="/gottesdienste" title="Gottesdienste" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">⛪</span><span class="nav-text">Gottesdienste</span></span>
             </NavLink>
-            <NavLink class="@NavClass("/gruppen")" href="/gruppen" @onclick="() => CloseIfMobile(closeOnClick)">
-                <span class="nav-link-left">🎵 <span>Gruppen &amp; Kreise</span></span>
+            <NavLink class="@NavClass("/gruppen")" href="/gruppen" title="Gruppen &amp; Kreise" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">🎵</span><span class="nav-text">Gruppen &amp; Kreise</span></span>
             </NavLink>
-            <NavLink class="@NavClass("/kalender")" href="/kalender" @onclick="() => CloseIfMobile(closeOnClick)">
-                <span class="nav-link-left">📅 <span>Terminkalender</span></span>
+            <NavLink class="@NavClass("/kalender")" href="/kalender" title="Terminkalender" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">📅</span><span class="nav-text">Terminkalender</span></span>
             </NavLink>
         </nav>
 
         <div class="nav-section-label">Zusammenarbeit</div>
         <nav class="nav-list">
-            <NavLink class="@NavClass("/wiki")" href="/wiki" @onclick="() => CloseIfMobile(closeOnClick)">
-                <span class="nav-link-left">📝 <span>Wiki &amp; Mitbringlisten</span></span>
+            <NavLink class="@NavClass("/wiki")" href="/wiki" title="Wiki &amp; Mitbringlisten" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">📝</span><span class="nav-text">Wiki &amp; Mitbringlisten</span></span>
             </NavLink>
-            <NavLink class="@NavClass("/chat")" href="/chat" @onclick="() => CloseIfMobile(closeOnClick)">
-                <span class="nav-link-left">💬 <span>Gemeinde-Chat</span></span>
+            <NavLink class="@NavClass("/chat")" href="/chat" title="Gemeinde-Chat" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">💬</span><span class="nav-text">Gemeinde-Chat</span></span>
                 @if (_unreadCount > 0)
                 {
-                    <span class="badge badge-accent">@_unreadCount</span>
+                    <span class="badge badge-accent nav-unread-badge">@_unreadCount</span>
                 }
             </NavLink>
-            <NavLink class="@NavClass("/mitglieder")" href="/mitglieder" @onclick="() => CloseIfMobile(closeOnClick)">
-                <span class="nav-link-left">👥 <span>Mitglieder</span></span>
+            <NavLink class="@NavClass("/mitglieder")" href="/mitglieder" title="Mitglieder" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">👥</span><span class="nav-text">Mitglieder</span></span>
             </NavLink>
-            <NavLink class="@NavClass("/tickets")" href="/tickets" @onclick="() => CloseIfMobile(closeOnClick)">
-                <span class="nav-link-left">🎫 <span>Tickets &amp; Ideen</span></span>
+            <NavLink class="@NavClass("/tickets")" href="/tickets" title="Tickets &amp; Ideen" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">🎫</span><span class="nav-text">Tickets &amp; Ideen</span></span>
             </NavLink>
-            <NavLink class="@NavClass("/hilfe")" href="/hilfe" @onclick="() => CloseIfMobile(closeOnClick)">
-                <span class="nav-link-left">🧭 <span>Einführung &amp; Hilfe</span></span>
+            <NavLink class="@NavClass("/hilfe")" href="/hilfe" title="Einführung &amp; Hilfe" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">🧭</span><span class="nav-text">Einführung &amp; Hilfe</span></span>
             </NavLink>
         </nav>
 
         @if (_user?.CanAccessKirchenvorstand == true)
         {
-            <div class="nav-section-label">Kirchenvorstand</div>
-            <nav class="nav-list">
-                <NavLink class="@NavClass("/kirchenvorstand/sitzungen")" href="/kirchenvorstand/sitzungen" @onclick="() => CloseIfMobile(closeOnClick)">
-                    <span class="nav-link-left">🏛️ <span>KV-Sitzungen</span></span>
-                </NavLink>
-                <NavLink class="@NavClass("/kirchenvorstand/protokolle")" href="/kirchenvorstand/protokolle" @onclick="() => CloseIfMobile(closeOnClick)">
-                    <span class="nav-link-left">📑 <span>Abgenommene Protokolle</span></span>
-                </NavLink>
-                <NavLink class="@NavClass("/wiki?bereich=kirchenvorstand")" href="/wiki?bereich=kirchenvorstand" @onclick="() => CloseIfMobile(closeOnClick)">
-                    <span class="nav-link-left">🔐 <span>KV-Wiki</span></span>
-                </NavLink>
-            </nav>
+            var isOpen = _openRoleSection == SectionKirchenvorstand || (!isMobileDrawer && _sidebarCollapsed);
+            var hasActive = IsRoleSectionActive(SectionKirchenvorstand);
+            <div class="nav-accordion @(isOpen ? "is-open" : "")">
+                <button type="button"
+                        class="nav-accordion-btn @(hasActive ? "has-active" : "")"
+                        aria-expanded="@isOpen"
+                        title="Kirchenvorstand"
+                        @onclick="() => ToggleRoleSection(SectionKirchenvorstand)">
+                    <span class="nav-accordion-title">
+                        <span>Kirchenvorstand</span>
+                        @if (hasActive && !isOpen)
+                        {
+                            <span class="nav-active-dot" aria-hidden="true"></span>
+                        }
+                    </span>
+                    <span class="nav-accordion-chevron" aria-hidden="true">▸</span>
+                </button>
+                @if (isOpen)
+                {
+                    <nav class="nav-list">
+                        <NavLink class="@NavClass("/kirchenvorstand/sitzungen")" href="/kirchenvorstand/sitzungen" title="KV-Sitzungen" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                            <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">🏛️</span><span class="nav-text">KV-Sitzungen</span></span>
+                        </NavLink>
+                        <NavLink class="@NavClass("/kirchenvorstand/protokolle")" href="/kirchenvorstand/protokolle" title="Abgenommene Protokolle" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                            <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">📑</span><span class="nav-text">Abgenommene Protokolle</span></span>
+                        </NavLink>
+                        <NavLink class="@NavClass("/wiki?bereich=kirchenvorstand")" href="/wiki?bereich=kirchenvorstand" title="KV-Wiki" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                            <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">🔐</span><span class="nav-text">KV-Wiki</span></span>
+                        </NavLink>
+                    </nav>
+                }
+            </div>
         }
 
         @if (_user?.CanEditCms == true)
         {
-            <div class="nav-section-label">Webseite (CMS)</div>
-            <nav class="nav-list">
-                <NavLink class="@NavClass("/cms/seiten")" href="/cms/seiten" @onclick="() => CloseIfMobile(closeOnClick)">
-                    <span class="nav-link-left">🧩 <span>Seiten &amp; Bausteine</span></span>
-                </NavLink>
-                <NavLink class="@NavClass("/cms/aktuelles")" href="/cms/aktuelles" @onclick="() => CloseIfMobile(closeOnClick)">
-                    <span class="nav-link-left">📰 <span>Aktuelles &amp; News</span></span>
-                </NavLink>
-                <NavLink class="@NavClass("/cms/publikationen")" href="/cms/publikationen" @onclick="() => CloseIfMobile(closeOnClick)">
-                    <span class="nav-link-left">📖 <span>Predigten &amp; Brief</span></span>
-                </NavLink>
-                <NavLink class="@NavClass("/cms/kontakte-medien")" href="/cms/kontakte-medien" @onclick="() => CloseIfMobile(closeOnClick)">
-                    <span class="nav-link-left">📇 <span>Kontakte &amp; Medien</span></span>
-                </NavLink>
-            </nav>
+            var isOpen = _openRoleSection == SectionCms || (!isMobileDrawer && _sidebarCollapsed);
+            var hasActive = IsRoleSectionActive(SectionCms);
+            <div class="nav-accordion @(isOpen ? "is-open" : "")">
+                <button type="button"
+                        class="nav-accordion-btn @(hasActive ? "has-active" : "")"
+                        aria-expanded="@isOpen"
+                        title="Webseite (CMS)"
+                        @onclick="() => ToggleRoleSection(SectionCms)">
+                    <span class="nav-accordion-title">
+                        <span>Webseite (CMS)</span>
+                        @if (hasActive && !isOpen)
+                        {
+                            <span class="nav-active-dot" aria-hidden="true"></span>
+                        }
+                    </span>
+                    <span class="nav-accordion-chevron" aria-hidden="true">▸</span>
+                </button>
+                @if (isOpen)
+                {
+                    <nav class="nav-list">
+                        <NavLink class="@NavClass("/cms/seiten")" href="/cms/seiten" title="Seiten &amp; Bausteine" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                            <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">🧩</span><span class="nav-text">Seiten &amp; Bausteine</span></span>
+                        </NavLink>
+                        <NavLink class="@NavClass("/cms/aktuelles")" href="/cms/aktuelles" title="Aktuelles &amp; News" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                            <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">📰</span><span class="nav-text">Aktuelles &amp; News</span></span>
+                        </NavLink>
+                        <NavLink class="@NavClass("/cms/publikationen")" href="/cms/publikationen" title="Predigten &amp; Brief" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                            <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">📖</span><span class="nav-text">Predigten &amp; Brief</span></span>
+                        </NavLink>
+                        <NavLink class="@NavClass("/cms/kontakte-medien")" href="/cms/kontakte-medien" title="Kontakte &amp; Medien" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                            <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">📇</span><span class="nav-text">Kontakte &amp; Medien</span></span>
+                        </NavLink>
+                    </nav>
+                }
+            </div>
         }
 
         @if (_user?.IsAdmin == true)
         {
-            <div class="nav-section-label">Verwaltung</div>
-            <nav class="nav-list">
-                <NavLink class="@NavClass("/admin/benutzer")" href="/admin/benutzer" @onclick="() => CloseIfMobile(closeOnClick)">
-                    <span class="nav-link-left">🛡️ <span>Benutzer &amp; Einladungen</span></span>
-                </NavLink>
-                <NavLink class="@NavClass("/admin/mails")" href="/admin/mails" @onclick="() => CloseIfMobile(closeOnClick)">
-                    <span class="nav-link-left">✉️ <span>Mail-Postausgang</span></span>
-                </NavLink>
-                <NavLink class="@NavClass("/admin/backups")" href="/admin/backups" @onclick="() => CloseIfMobile(closeOnClick)">
-                    <span class="nav-link-left">💾 <span>Backups &amp; Restore</span></span>
-                </NavLink>
-            </nav>
+            var isOpen = _openRoleSection == SectionAdmin || (!isMobileDrawer && _sidebarCollapsed);
+            var hasActive = IsRoleSectionActive(SectionAdmin);
+            <div class="nav-accordion @(isOpen ? "is-open" : "")">
+                <button type="button"
+                        class="nav-accordion-btn @(hasActive ? "has-active" : "")"
+                        aria-expanded="@isOpen"
+                        title="Verwaltung"
+                        @onclick="() => ToggleRoleSection(SectionAdmin)">
+                    <span class="nav-accordion-title">
+                        <span>Verwaltung</span>
+                        @if (hasActive && !isOpen)
+                        {
+                            <span class="nav-active-dot" aria-hidden="true"></span>
+                        }
+                    </span>
+                    <span class="nav-accordion-chevron" aria-hidden="true">▸</span>
+                </button>
+                @if (isOpen)
+                {
+                    <nav class="nav-list">
+                        <NavLink class="@NavClass("/admin/benutzer")" href="/admin/benutzer" title="Benutzer &amp; Einladungen" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                            <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">🛡️</span><span class="nav-text">Benutzer &amp; Einladungen</span></span>
+                        </NavLink>
+                        <NavLink class="@NavClass("/admin/mails")" href="/admin/mails" title="Mail-Postausgang" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                            <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">✉️</span><span class="nav-text">Mail-Postausgang</span></span>
+                        </NavLink>
+                        <NavLink class="@NavClass("/admin/backups")" href="/admin/backups" title="Backups &amp; Restore" @onclick="() => CloseIfMobileAsync(isMobileDrawer)">
+                            <span class="nav-link-left"><span class="nav-icon" aria-hidden="true">💾</span><span class="nav-text">Backups &amp; Restore</span></span>
+                        </NavLink>
+                    </nav>
+                }
+            </div>
         }
     };
 
-    private void CloseIfMobile(bool close)
+    private async Task CloseIfMobileAsync(bool isMobileDrawer)
     {
-        if (close) _mobileOpen = false;
+        if (isMobileDrawer)
+        {
+            await CloseMobileDrawerAsync();
+        }
     }
 
     private static string GetInitials(string name)
@@ -362,6 +631,20 @@
         _disposed = true;
         Notifier.OnTopicChanged -= HandleTopicChanged;
         OnboardingUi.OnChange -= HandleOnboardingChanged;
+        NavigationManager.LocationChanged -= HandleLocationChanged;
+
+        if (_navModule is not null)
+        {
+            try
+            {
+                await _navModule.InvokeVoidAsync("setDrawerOpen", false);
+                await _navModule.DisposeAsync();
+            }
+            catch
+            {
+                // Ignore disconnect during circuit teardown
+            }
+        }
 
         if (_badgeModule is not null)
         {
