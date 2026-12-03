@@ -37,7 +37,7 @@
         else
         {
             <div class="card wiki-prose" style="max-width:85ch;">
-                @((MarkupString)Markdown.ToHtml(_article.MarkdownContent, SafePipeline))
+                @((MarkupString)SafeMarkdownRenderer.ToSafeHtml(_article.MarkdownContent))
             </div>
         }
     </div>

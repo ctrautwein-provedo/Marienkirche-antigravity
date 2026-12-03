@@ -210,8 +210,12 @@ else
                 <input class="form-control" @bind="_sSummary" />
             </div>
             <div class="form-group">
-                <label class="form-label">Predigttext (Markdown)</label>
-                <textarea class="form-control" rows="8" @bind="_sMarkdown"></textarea>
+                <label class="form-label">Predigttext</label>
+                <CmsRichTextEditor @ref="_sermonEditor"
+                                   @bind-Value="_sMarkdown"
+                                   CanEditCms="@(_user?.CanEditCms == true)"
+                                   UploaderUserId="@_user?.UserId"
+                                   Placeholder="Predigt oder Impuls hier schreiben…" />
             </div>
             <label class="checkbox-row" style="margin-bottom:1rem;">
                 <input type="checkbox" @bind="_sPublished" />
@@ -236,6 +240,7 @@ else
     private string? _error;
 
     private bool _showSermonModal;
+    private CmsRichTextEditor? _sermonEditor;
     private int? _sId;
     private string _sTitle = "";
     private string _sPreacher = "";
@@ -309,6 +314,10 @@ else
         _error = null;
         try
         {
+            if (_sermonEditor is not null)
+            {
+                _sMarkdown = await _sermonEditor.FlushAndGetValueAsync();
+            }
             await CmsService.SaveSermonAsync(
                 _sId, _sTitle, _sPreacher, _sBible, _sOccasion, _sDate,
                 _sSummary, _sMarkdown, _sAudioUrl, _sPublished, _user.CanEditCms);

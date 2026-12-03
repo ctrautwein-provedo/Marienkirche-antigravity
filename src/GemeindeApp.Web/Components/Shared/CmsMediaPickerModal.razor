@@ -1,0 +1,177 @@
+@inject CmsService CmsService
+@inject IWebHostEnvironment Env
+
+@if (IsOpen)
+{
+    <div class="modal-backdrop" style="z-index:1100;">
+        <div class="modal-card" style="max-width:860px; max-height:88vh; display:flex; flex-direction:column;">
+            <div class="row-between" style="margin-bottom:0.85rem;">
+                <h2 style="margin:0;">🖼️ Bild aus CMS-Mediathek wählen</h2>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="CloseAsync">✕</button>
+            </div>
+
+            <div class="tabs" style="margin-bottom:0.85rem;">
+                <button type="button" class="tab-btn @(_tab == "library" ? "active" : "")" @onclick='() => _tab = "library"'>
+                    Mediathek (@FilteredImages.Count())
+                </button>
+                <button type="button" class="tab-btn @(_tab == "upload" ? "active" : "")" @onclick='() => _tab = "upload"'>
+                    ⬆️ Neues Bild hochladen
+                </button>
+            </div>
+
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <div class="alert alert-error" style="margin-bottom:0.75rem;">@_error</div>
+            }
+
+            @if (_tab == "library")
+            {
+                <div class="responsive-input-row" style="margin-bottom:0.75rem;">
+                    <input class="form-control" @bind="_search" @bind:event="oninput" placeholder="Bilder durchsuchen (Name, Thema)…" />
+                    <select class="form-control" style="max-width:220px;" @bind="_category">
+                        <option value="">Alle Kategorien</option>
+                        @foreach (var cat in Categories)
+                        {
+                            <option value="@cat">@cat</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="cms-media-grid" style="overflow-y:auto; flex:1; min-height:220px; max-height:46vh; padding-right:0.25rem;">
+                    @foreach (var img in FilteredImages)
+                    {
+                        var url = $"/medien/{img.FileName}";
+                        var isSelected = string.Equals(_selectedUrl, url, StringComparison.OrdinalIgnoreCase);
+                        <button type="button"
+                                class="cms-media-tile @(isSelected ? "is-selected" : "")"
+                                @onclick="() => SelectAsset(url, img.AltText ?? img.OriginalName)">
+                            <img src="@url" alt="@(img.AltText ?? img.OriginalName)" loading="lazy" />
+                            <span>@img.OriginalName</span>
+                        </button>
+                    }
+                </div>
+
+                <div class="form-group" style="margin:0.85rem 0 0;">
+                    <label class="form-label">Alternativtext (Alt-Text für Barrierefreiheit)</label>
+                    <input class="form-control" @bind="_altText" placeholder="Kurze Beschreibung des Bildes…" />
+                </div>
+
+                <div class="row-wrap" style="justify-content:flex-end; margin-top:0.85rem;">
+                    <button type="button" class="btn btn-outline" @onclick="CloseAsync">Abbrechen</button>
+                    <button type="button" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_selectedUrl)" @onclick="ConfirmSelectionAsync">
+                        Bild übernehmen
+                    </button>
+                </div>
+            }
+            else
+            {
+                <div class="stack-md">
+                    <div class="form-group" style="margin:0;">
+                        <label class="form-label">Bilddatei auswählen (.jpg, .png, .webp, .svg – max. 15 MB)</label>
+                        <InputFile class="form-control" OnChange="UploadNewImageAsync" accept=".jpg,.jpeg,.png,.webp,.svg" disabled="@_uploading" />
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label class="form-label">Alternativtext (optional)</label>
+                        <input class="form-control" @bind="_altText" placeholder="z. B. Adventskonzert in der Marienkirche" />
+                    </div>
+                    @if (_uploading)
+                    {
+                        <div style="color:var(--text-muted); font-size:0.9rem;">Bild wird hochgeladen…</div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public bool CanEditCms { get; set; }
+    [Parameter] public string? UploaderUserId { get; set; }
+    [Parameter] public EventCallback<(string Url, string AltText)> OnSelected { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private IReadOnlyList<CmsMediaAsset> _images = [];
+    private string _tab = "library";
+    private string _search = "";
+    private string _category = "";
+    private string? _selectedUrl;
+    private string _altText = "";
+    private string? _error;
+    private bool _uploading;
+    private bool _wasOpen;
+
+    private IEnumerable<string> Categories =>
+        _images.Select(i => i.Category).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c);
+
+    private IEnumerable<CmsMediaAsset> FilteredImages =>
+        _images.Where(i =>
+            (string.IsNullOrWhiteSpace(_category) || string.Equals(i.Category, _category, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrWhiteSpace(_search) ||
+             i.OriginalName.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+             (i.AltText?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false)));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IsOpen && !_wasOpen && CanEditCms)
+        {
+            _wasOpen = true;
+            _error = null;
+            _selectedUrl = null;
+            _altText = "";
+            _tab = "library";
+            var all = await CmsService.GetAllMediaAsync(CanEditCms);
+            _images = all.Where(m => m.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+        else if (!IsOpen)
+        {
+            _wasOpen = false;
+        }
+    }
+
+    private void SelectAsset(string url, string defaultAlt)
+    {
+        _selectedUrl = url;
+        if (string.IsNullOrWhiteSpace(_altText))
+        {
+            _altText = Path.GetFileNameWithoutExtension(defaultAlt);
+        }
+    }
+
+    private async Task ConfirmSelectionAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_selectedUrl)) return;
+        await OnSelected.InvokeAsync((_selectedUrl, _altText.Trim()));
+    }
+
+    private async Task UploadNewImageAsync(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        _uploading = true;
+        try
+        {
+            var ext = Path.GetExtension(e.File.Name).ToLowerInvariant();
+            if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp" or ".svg"))
+            {
+                _error = "Bitte ein Bild (.jpg, .png, .webp oder .svg) auswählen.";
+                return;
+            }
+
+            var uploadsDir = Path.Combine(Env.ContentRootPath, "App_Data", "uploads");
+            await using var stream = e.File.OpenReadStream(15 * 1024 * 1024);
+            var asset = await CmsService.SaveMediaUploadAsync(
+                stream, e.File.Name, e.File.ContentType, "CMS-Bilder", _altText, uploadsDir, UploaderUserId, CanEditCms);
+
+            var url = $"/medien/{asset.FileName}";
+            var alt = string.IsNullOrWhiteSpace(_altText) ? Path.GetFileNameWithoutExtension(e.File.Name) : _altText.Trim();
+            await OnSelected.InvokeAsync((url, alt));
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _uploading = false; }
+    }
+
+    private async Task CloseAsync()
+    {
+        await OnClose.InvokeAsync();
+    }
+}

@@ -160,6 +160,10 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents(options =>
     {
         options.DetailedErrors = builder.Environment.IsDevelopment();
+    })
+    .AddHubOptions(options =>
+    {
+        options.MaximumReceiveMessageSize = 512 * 1024;
     });
 
 builder.Services.AddSingleton(new BackupStoragePaths(appDataDir, sqliteBuilder.DataSource));

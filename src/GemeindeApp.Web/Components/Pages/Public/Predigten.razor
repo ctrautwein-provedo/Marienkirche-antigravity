@@ -51,7 +51,7 @@
                     </div>
                 }
                 <div class="card wiki-prose">
-                    @((MarkupString)Markdown.ToHtml(_sermon.MarkdownContent, SafePipeline))
+                    @((MarkupString)SafeMarkdownRenderer.ToSafeHtml(_sermon.MarkdownContent))
                 </div>
             </div>
         }

@@ -448,7 +448,7 @@ else
     }
 
     private static string RenderSafeMarkdown(string? markdown) =>
-        string.IsNullOrWhiteSpace(markdown) ? "<p><em>Noch kein Text hinterlegt.</em></p>" : Markdown.ToHtml(markdown, SafePipeline);
+        SafeMarkdownRenderer.ToSafeHtml(markdown, "<p><em>Noch kein Text hinterlegt.</em></p>");
 
     public void Dispose()
     {

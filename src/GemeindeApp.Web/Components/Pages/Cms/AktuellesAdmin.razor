@@ -81,8 +81,12 @@
                 <textarea class="form-control" rows="2" @bind="_fSummary"></textarea>
             </div>
             <div class="form-group">
-                <label class="form-label">Volltext (Markdown)</label>
-                <textarea class="form-control" rows="7" @bind="_fMarkdown"></textarea>
+                <label class="form-label">Volltext</label>
+                <CmsRichTextEditor @ref="_newsEditor"
+                                   @bind-Value="_fMarkdown"
+                                   CanEditCms="@(_user?.CanEditCms == true)"
+                                   UploaderUserId="@_user?.UserId"
+                                   Placeholder="Meldungstext hier schreiben…" />
             </div>
             <div class="grid-3">
                 <div class="form-group">
@@ -124,6 +128,7 @@
     private string? _error;
 
     private bool _showModal;
+    private CmsRichTextEditor? _newsEditor;
     private int? _editId;
     private string _fTitle = "";
     private string _fSummary = "";
@@ -182,6 +187,11 @@
         _error = null;
         try
         {
+            if (_newsEditor is not null)
+            {
+                _fMarkdown = await _newsEditor.FlushAndGetValueAsync();
+            }
+
             DateTime? expiresUtc = _fExpiresDate.HasValue
                 ? DateTime.SpecifyKind(_fExpiresDate.Value.ToDateTime(new TimeOnly(23, 59)), DateTimeKind.Local).ToUniversalTime()
                 : null;
