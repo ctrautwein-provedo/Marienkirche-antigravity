@@ -1,10 +1,12 @@
 @rendermode InteractiveServer
-@implements IDisposable
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
 @inject AuthenticationStateProvider AuthStateProvider
 @inject UserContextService UserContextService
 @inject ChatService ChatService
 @inject ParishLiveNotifier Notifier
 @inject OnboardingUiState OnboardingUi
+@inject IJSRuntime JS
 @inject IConfiguration Configuration
 
 <header class="mobile-header">
@@ -114,13 +116,37 @@
 @code {
     private CurrentUserContext? _user;
     private int _unreadCount;
+    private int _refreshVersion;
     private bool _mobileOpen;
+    private bool _disposed;
+    private IJSObjectReference? _badgeModule;
+    private DotNetObjectReference<NavMenu>? _dotNetRef;
 
     protected override async Task OnInitializedAsync()
     {
         Notifier.OnTopicChanged += HandleTopicChanged;
         OnboardingUi.OnChange += HandleOnboardingChanged;
         await RefreshAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            _badgeModule = await JS.InvokeAsync<IJSObjectReference>("import", "/js/chat-badge.js");
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await _badgeModule.InvokeVoidAsync("registerVisibilitySync", _dotNetRef);
+            await SyncAppBadgeAsync(_unreadCount);
+        }
+        catch
+        {
+            // Ignore JS interop failures during reconnect/disconnect
+        }
     }
 
     private void HandleOnboardingChanged()
@@ -143,21 +169,76 @@
         _user = await UserContextService.ResolveAsync(AuthStateProvider);
         if (_user is not null)
         {
-            _unreadCount = await ChatService.GetTotalUnreadCountAsync(_user.UserId, _user.IsAdmin);
+            await RefreshUnreadCountAsync();
         }
+    }
+
+    private async Task RefreshUnreadCountAsync()
+    {
+        var user = _user;
+        if (user is null || _disposed)
+        {
+            return;
+        }
+
+        var version = Interlocked.Increment(ref _refreshVersion);
+        var count = await ChatService.GetTotalUnreadCountAsync(user.UserId, user.IsAdmin);
+
+        if (_disposed || version != Volatile.Read(ref _refreshVersion))
+        {
+            return;
+        }
+
+        _unreadCount = count;
+        await SyncAppBadgeAsync(count);
+        StateHasChanged();
+    }
+
+    private async Task SyncAppBadgeAsync(int count)
+    {
+        if (_badgeModule is null || _disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            await _badgeModule.InvokeVoidAsync("setAppBadge", count);
+        }
+        catch
+        {
+            // Ignore disconnected circuit / unsupported browser
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnAppVisibilityRestoredAsync()
+    {
+        if (_disposed || _user is null)
+        {
+            return;
+        }
+
+        await InvokeAsync(RefreshUnreadCountAsync);
     }
 
     private void HandleTopicChanged(string topic)
     {
-        if (!topic.StartsWith("chat:", StringComparison.Ordinal)) return;
-        _ = InvokeAsync(async () =>
+        if (_disposed || _user is null)
         {
-            if (_user is not null)
-            {
-                _unreadCount = await ChatService.GetTotalUnreadCountAsync(_user.UserId, _user.IsAdmin);
-                StateHasChanged();
-            }
-        });
+            return;
+        }
+
+        var isChatMessage = topic.StartsWith("chat:", StringComparison.Ordinal);
+        var isOwnChatRead = topic.StartsWith($"chat-read:{_user.UserId}:", StringComparison.Ordinal);
+        var isGroupsChanged = topic == "groups";
+
+        if (!isChatMessage && !isOwnChatRead && !isGroupsChanged)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(RefreshUnreadCountAsync);
     }
 
     private RenderFragment RenderLinks(bool closeOnClick) => __builder =>
@@ -276,9 +357,25 @@
         };
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         Notifier.OnTopicChanged -= HandleTopicChanged;
         OnboardingUi.OnChange -= HandleOnboardingChanged;
+
+        if (_badgeModule is not null)
+        {
+            try
+            {
+                await _badgeModule.InvokeVoidAsync("unregisterVisibilitySync");
+                await _badgeModule.DisposeAsync();
+            }
+            catch
+            {
+                // Ignore disconnect during circuit teardown
+            }
+        }
+
+        _dotNetRef?.Dispose();
     }
 }

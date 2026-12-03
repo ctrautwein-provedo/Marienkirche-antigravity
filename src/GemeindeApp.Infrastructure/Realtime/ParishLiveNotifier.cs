@@ -29,6 +29,8 @@ public sealed class ParishLiveNotifier
 
     public void NotifyChatMessage(int channelId) => NotifyTopic($"chat:{channelId}");
 
+    public void NotifyChatRead(string userId, int channelId) => NotifyTopic($"chat-read:{userId}:{channelId}");
+
     public void NotifyWorshipChanged() => NotifyTopic("worship");
 
     public void NotifyGroupsChanged() => NotifyTopic("groups");

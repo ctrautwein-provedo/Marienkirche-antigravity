@@ -137,6 +137,7 @@ public sealed class ChatService
         await db.SaveChangesAsync(ct);
 
         _notifier.NotifyChatMessage(channelId);
+        _notifier.NotifyChatRead(userId, channelId);
         return msg;
     }
 
@@ -146,12 +147,68 @@ public sealed class ChatService
         await EnsureCanAccessChannelAsync(db, channelId, userId, isAdmin, ct);
         await UpsertReadReceiptAsync(db, channelId, userId, DateTime.UtcNow, ct);
         await db.SaveChangesAsync(ct);
+        _notifier.NotifyChatRead(userId, channelId);
     }
 
     public async Task<int> GetTotalUnreadCountAsync(string userId, bool isAdmin, CancellationToken ct = default)
     {
-        var channels = await GetChannelsForUserAsync(userId, isAdmin, ct);
-        return channels.Sum(c => c.UnreadCount);
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var memberGroupIds = isAdmin
+            ? new HashSet<int>()
+            : (await db.GroupMemberships
+                .AsNoTracking()
+                .Where(m => m.UserId == userId && m.Status == MembershipStatus.Active)
+                .Select(m => m.GroupId)
+                .ToListAsync(ct)).ToHashSet();
+
+        var allChannels = await db.ChatChannels
+            .AsNoTracking()
+            .Select(c => new
+            {
+                c.Id,
+                c.IsDirectMessage,
+                c.GroupId,
+                c.ParticipantOneId,
+                c.ParticipantTwoId
+            })
+            .ToListAsync(ct);
+
+        var visibleChannelIds = allChannels
+            .Where(c =>
+                (!c.IsDirectMessage && !c.GroupId.HasValue)
+                || (c.GroupId.HasValue && (isAdmin || memberGroupIds.Contains(c.GroupId.Value)))
+                || (c.IsDirectMessage && (c.ParticipantOneId == userId || c.ParticipantTwoId == userId)))
+            .Select(c => c.Id)
+            .ToList();
+
+        if (visibleChannelIds.Count == 0)
+        {
+            return 0;
+        }
+
+        var receipts = await db.ChatReadReceipts
+            .AsNoTracking()
+            .Where(r => r.UserId == userId && visibleChannelIds.Contains(r.ChannelId))
+            .ToDictionaryAsync(r => r.ChannelId, r => r.LastReadAt, ct);
+
+        var candidateMessages = await db.ChatMessages
+            .AsNoTracking()
+            .Where(m => visibleChannelIds.Contains(m.ChannelId) && m.SenderUserId != userId)
+            .Select(m => new { m.ChannelId, m.SentAt })
+            .ToListAsync(ct);
+
+        var totalUnread = 0;
+        foreach (var msg in candidateMessages)
+        {
+            var lastRead = receipts.TryGetValue(msg.ChannelId, out var dt) ? dt : DateTime.MinValue;
+            if (msg.SentAt > lastRead)
+            {
+                totalUnread++;
+            }
+        }
+
+        return totalUnread;
     }
 
     public async Task<ChatChannel> CreatePublicChannelAsync(string name, string? topic, bool isAdmin, CancellationToken ct = default)
