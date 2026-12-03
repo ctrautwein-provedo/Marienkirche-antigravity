@@ -1,0 +1,286 @@
+@page "/tickets"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@implements IDisposable
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UserContextService UserContextService
+@inject TicketService TicketService
+@inject ParishLiveNotifier Notifier
+@inject NavigationManager Navigation
+
+<PageTitle>Tickets &amp; Ideen – Gemeindeportal</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Tickets &amp; Verbesserungsideen</h1>
+        <p class="page-subtitle">Melden Sie Fehler oder reichen Sie Ideen für das Gemeindeportal und die Webseite ein.</p>
+    </div>
+    <button type="button" class="btn btn-primary" @onclick="OpenCreateModal">+ Neues Ticket melden</button>
+</div>
+
+@if (!string.IsNullOrEmpty(_toast))
+{
+    <div class="alert alert-success">@_toast</div>
+}
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+
+<div class="card stack-sm" style="margin-bottom:1.25rem;">
+    <div class="row-between" style="flex-wrap:wrap; gap:0.75rem;">
+        <div class="row-wrap" style="gap:0.45rem;">
+            <button type="button" class="tab-btn @(!_onlyMine ? "active" : "")" @onclick="() => SetOnlyMineAsync(false)">
+                Alle Tickets
+            </button>
+            <button type="button" class="tab-btn @(_onlyMine ? "active" : "")" @onclick="() => SetOnlyMineAsync(true)">
+                👤 Nur meine Tickets
+            </button>
+        </div>
+
+        <div class="row-wrap" style="gap:0.5rem;">
+            <select class="form-control" style="width:auto; min-width:140px;" value="@_typeFilter" @onchange="OnTypeFilterChanged">
+                <option value="">Alle Typen</option>
+                <option value="@TicketType.Bug">🐞 Fehler</option>
+                <option value="@TicketType.Idea">💡 Idee</option>
+            </select>
+
+            <select class="form-control" style="width:auto; min-width:155px;" value="@_statusFilter" @onchange="OnStatusFilterChanged">
+                <option value="">Alle Status</option>
+                <option value="@TicketStatus.Open">Neu / Offen</option>
+                <option value="@TicketStatus.Accepted">Angenommen</option>
+                <option value="@TicketStatus.Rejected">Abgelehnt</option>
+                <option value="@TicketStatus.Closed">Geschlossen</option>
+            </select>
+
+            <select class="form-control" style="width:auto; min-width:145px;" value="@_priorityFilter" @onchange="OnPriorityFilterChanged">
+                <option value="">Alle Prioritäten</option>
+                <option value="@TicketPriority.High">🔴 Hoch</option>
+                <option value="@TicketPriority.Medium">🟡 Mittel</option>
+                <option value="@TicketPriority.Low">🟢 Niedrig</option>
+            </select>
+        </div>
+    </div>
+</div>
+
+@if (_tickets.Count == 0)
+{
+    <div class="card">
+        <p style="margin:0; color:var(--text-muted);">
+            @(_onlyMine
+                ? "Sie haben noch keine Tickets für die gewählten Filter erstellt."
+                : "Keine Tickets für die gewählten Filter vorhanden.")
+        </p>
+    </div>
+}
+else
+{
+    <div class="stack-sm">
+        @foreach (var ticket in _tickets)
+        {
+            var isMine = _user is not null && string.Equals(ticket.CreatedByUserId, _user.UserId, StringComparison.Ordinal);
+            <div class="card row-between" style="gap:1rem; align-items:flex-start;">
+                <div style="flex:1; min-width:0;">
+                    <div class="row-wrap" style="margin-bottom:0.35rem; gap:0.4rem;">
+                        <span class="badge @(ticket.Type == TicketType.Bug ? "badge-accent" : "badge-primary")">
+                            @(ticket.Type == TicketType.Bug ? "🐞 Fehler" : "💡 Idee")
+                        </span>
+                        <span class="badge @GetPriorityBadgeClass(ticket.Priority)">
+                            Priorität: @TicketService.GetPriorityLabel(ticket.Priority)
+                        </span>
+                        <span class="badge @GetStatusBadgeClass(ticket.Status)">
+                            @TicketService.GetStatusLabel(ticket.Status)
+                        </span>
+                        @if (isMine)
+                        {
+                            <span class="badge">Mein Ticket</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(ticket.AffectedArea))
+                        {
+                            <span class="badge" style="color:var(--text-muted);">📍 @ticket.AffectedArea</span>
+                        }
+                    </div>
+
+                    <h3 style="margin:0 0 0.25rem;">
+                        <a href="/tickets/@ticket.Id" style="color:inherit;">#@ticket.Id · @ticket.Title</a>
+                    </h3>
+
+                    <p style="margin:0 0 0.45rem; color:var(--text-muted); font-size:0.92rem; white-space:pre-line;">
+                        @(ticket.Description.Length > 200 ? ticket.Description[..200] + "…" : ticket.Description)
+                    </p>
+
+                    <div style="font-size:0.83rem; color:var(--text-muted);">
+                        Gemeldet von <strong>@ticket.CreatedByUser.DisplayName</strong> am @ticket.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                        · 💬 @ticket.Comments.Count @(ticket.Comments.Count == 1 ? "Kommentar" : "Kommentare")
+                    </div>
+                </div>
+
+                <div class="row-wrap" style="flex-shrink:0;">
+                    <a href="/tickets/@ticket.Id" class="btn btn-outline btn-sm">Details öffnen →</a>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@if (_showCreateModal)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card" style="max-width:640px;">
+            <div class="row-between" style="margin-bottom:1rem;">
+                <h2 style="margin:0;">Neues Ticket melden</h2>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="() => _showCreateModal = false">✕</button>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Art der Meldung</label>
+                <div class="grid-2">
+                    <button type="button"
+                            class="btn @(_newType == TicketType.Bug ? "btn-primary" : "btn-outline")"
+                            @onclick="() => _newType = TicketType.Bug">
+                        🐞 Fehler melden
+                    </button>
+                    <button type="button"
+                            class="btn @(_newType == TicketType.Idea ? "btn-primary" : "btn-outline")"
+                            @onclick="() => _newType = TicketType.Idea">
+                        💡 Idee zur Verbesserung
+                    </button>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Kurzer Titel</label>
+                <input class="form-control" @bind="_newTitle" placeholder="@(_newType == TicketType.Bug ? "z. B. Fehler beim Speichern im Kalender" : "z. B. Export-Funktion für Gruppenmitglieder")" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Betroffener Bereich / Seite (optional)</label>
+                <input class="form-control" @bind="_newArea" placeholder="z. B. Gottesdienste, Wiki, CMS, Startseite" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Beschreibung</label>
+                <textarea class="form-control" rows="5" @bind="_newDescription"
+                          placeholder="@(_newType == TicketType.Bug ? "Was ist passiert? Wie lässt sich der Fehler nachstellen?" : "Was möchten Sie verbessern und welchen Nutzen hätte die Änderung?")"></textarea>
+            </div>
+
+            <div class="row-wrap" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-outline" @onclick="() => _showCreateModal = false">Abbrechen</button>
+                <button type="button" class="btn btn-primary" @onclick="CreateTicketAsync">Ticket absenden</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private CurrentUserContext? _user;
+    private IReadOnlyList<SupportTicket> _tickets = [];
+    private bool _onlyMine;
+    private string _typeFilter = "";
+    private string _statusFilter = "";
+    private string _priorityFilter = "";
+
+    private bool _showCreateModal;
+    private TicketType _newType = TicketType.Bug;
+    private string _newTitle = "";
+    private string _newArea = "";
+    private string _newDescription = "";
+
+    private string? _toast;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Notifier.OnTopicChanged += HandleTopicChanged;
+        _user = await UserContextService.ResolveAsync(AuthStateProvider);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        TicketType? type = Enum.TryParse<TicketType>(_typeFilter, out var t) ? t : null;
+        TicketStatus? status = Enum.TryParse<TicketStatus>(_statusFilter, out var s) ? s : null;
+        TicketPriority? priority = Enum.TryParse<TicketPriority>(_priorityFilter, out var p) ? p : null;
+        var userIdFilter = _onlyMine ? _user?.UserId : null;
+
+        _tickets = await TicketService.GetTicketsAsync(userIdFilter, type, status, priority);
+    }
+
+    private async Task SetOnlyMineAsync(bool onlyMine)
+    {
+        _onlyMine = onlyMine;
+        await LoadAsync();
+    }
+
+    private async Task OnTypeFilterChanged(ChangeEventArgs e)
+    {
+        _typeFilter = e.Value?.ToString() ?? "";
+        await LoadAsync();
+    }
+
+    private async Task OnStatusFilterChanged(ChangeEventArgs e)
+    {
+        _statusFilter = e.Value?.ToString() ?? "";
+        await LoadAsync();
+    }
+
+    private async Task OnPriorityFilterChanged(ChangeEventArgs e)
+    {
+        _priorityFilter = e.Value?.ToString() ?? "";
+        await LoadAsync();
+    }
+
+    private void OpenCreateModal()
+    {
+        _newType = TicketType.Bug;
+        _newTitle = "";
+        _newArea = "";
+        _newDescription = "";
+        _error = null;
+        _showCreateModal = true;
+    }
+
+    private async Task CreateTicketAsync()
+    {
+        if (_user is null) return;
+        _error = null;
+        try
+        {
+            var created = await TicketService.CreateTicketAsync(_newType, _newTitle, _newDescription, _newArea, _user.UserId);
+            _showCreateModal = false;
+            _toast = $"Ticket #{created.Id} wurde erstellt.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void HandleTopicChanged(string topic)
+    {
+        if (topic != "tickets") return;
+        _ = InvokeAsync(async () =>
+        {
+            await LoadAsync();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        Notifier.OnTopicChanged -= HandleTopicChanged;
+    }
+
+    private static string GetPriorityBadgeClass(TicketPriority p) => p switch
+    {
+        TicketPriority.High => "badge-accent",
+        TicketPriority.Medium => "badge-gold",
+        _ => "badge-success"
+    };
+
+    private static string GetStatusBadgeClass(TicketStatus s) => s switch
+    {
+        TicketStatus.Accepted => "badge-primary",
+        TicketStatus.Closed => "badge-success",
+        TicketStatus.Rejected => "badge-accent",
+        _ => "badge-gold"
+    };
+}

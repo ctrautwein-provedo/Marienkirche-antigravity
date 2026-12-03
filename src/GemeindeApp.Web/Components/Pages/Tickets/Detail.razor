@@ -1,0 +1,469 @@
+@page "/tickets/{Id:int}"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@implements IDisposable
+@using Microsoft.JSInterop
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UserContextService UserContextService
+@inject TicketService TicketService
+@inject ParishLiveNotifier Notifier
+@inject IJSRuntime JS
+
+<PageTitle>@(_ticket is null ? "Ticket" : $"Ticket #{_ticket.Id}: {_ticket.Title}") – Gemeindeportal</PageTitle>
+
+@if (_ticket is null)
+{
+    <div class="card">
+        <a href="/tickets" style="font-size:0.9rem;">← Zurück zur Ticket-Übersicht</a>
+        <h1 style="margin-top:0.5rem;">Ticket nicht gefunden</h1>
+        <p class="page-subtitle">Dieses Ticket existiert nicht oder wurde entfernt.</p>
+    </div>
+}
+else
+{
+    var isOwner = _user is not null && string.Equals(_ticket.CreatedByUserId, _user.UserId, StringComparison.Ordinal);
+    var canEditTicket = isOwner || _user?.IsAdmin == true;
+
+    <div class="page-header">
+        <div>
+            <div class="row-wrap" style="margin-bottom:0.4rem; gap:0.4rem;">
+                <a href="/tickets" style="font-size:0.9rem;">← Alle Tickets</a>
+                <span class="badge @(_ticket.Type == TicketType.Bug ? "badge-accent" : "badge-primary")">
+                    @(_ticket.Type == TicketType.Bug ? "🐞 Fehler" : "💡 Idee zur Verbesserung")
+                </span>
+                <span class="badge @GetPriorityBadgeClass(_ticket.Priority)">
+                    Priorität: @TicketService.GetPriorityLabel(_ticket.Priority)
+                </span>
+                <span class="badge @GetStatusBadgeClass(_ticket.Status)">
+                    @TicketService.GetStatusLabel(_ticket.Status)
+                </span>
+            </div>
+            <h1>#@_ticket.Id · @_ticket.Title</h1>
+            <p class="page-subtitle">
+                Gemeldet von <strong>@_ticket.CreatedByUser.DisplayName</strong> am @_ticket.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                @if (!string.IsNullOrWhiteSpace(_ticket.AffectedArea))
+                {
+                    <span> · 📍 @_ticket.AffectedArea</span>
+                }
+                @if (_ticket.ClosedAtUtc.HasValue)
+                {
+                    <span> · Geschlossen am @_ticket.ClosedAtUtc.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                }
+            </p>
+        </div>
+
+        @if (canEditTicket)
+        {
+            <button type="button" class="btn btn-outline" @onclick="OpenEditModal">✏️ Ticket bearbeiten</button>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(_toast))
+    {
+        <div class="alert alert-success">@_toast</div>
+    }
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="alert alert-error">@_error</div>
+    }
+
+    <div class="stack-md">
+        <div class="card stack-sm">
+            <h2 style="margin:0;">Beschreibung</h2>
+            <div style="white-space:pre-line; line-height:1.6;">@_ticket.Description</div>
+
+            @if (!string.IsNullOrWhiteSpace(_ticket.AdminNotes))
+            {
+                <div style="margin-top:0.75rem; padding:0.9rem 1rem; border-radius:var(--radius-sm); background:var(--bg-warm-tint); border:1px solid var(--border-soft);">
+                    <div style="font-size:0.82rem; font-weight:700; color:var(--brand-primary); margin-bottom:0.35rem;">
+                        🛡️ Ergänzungen / Hinweise vom Admin
+                    </div>
+                    <div style="white-space:pre-line; line-height:1.55;">@_ticket.AdminNotes</div>
+                </div>
+            }
+        </div>
+
+        @if (_user?.IsAdmin == true)
+        {
+            <div class="card stack-md" style="border-color:var(--brand-primary);">
+                <div class="row-between">
+                    <h2 style="margin:0;">🛡️ Admin-Steuerung</h2>
+                    <button type="button" class="btn btn-primary btn-sm" @onclick="GeneratePromptAsync">
+                        🤖 Antigravity-Prompt generieren
+                    </button>
+                </div>
+
+                <div class="grid-2">
+                    <div>
+                        <div class="form-label">Status ändern</div>
+                        <div class="row-wrap" style="gap:0.45rem;">
+                            <button type="button"
+                                    class="btn btn-sm @(_ticket.Status == TicketStatus.Accepted ? "btn-primary" : "btn-outline")"
+                                    @onclick="() => SetStatusAsync(TicketStatus.Accepted)">
+                                ✓ Annehmen
+                            </button>
+                            <button type="button"
+                                    class="btn btn-sm @(_ticket.Status == TicketStatus.Rejected ? "btn-danger" : "btn-outline")"
+                                    @onclick="() => SetStatusAsync(TicketStatus.Rejected)">
+                                ✕ Ablehnen
+                            </button>
+                            <button type="button"
+                                    class="btn btn-sm @(_ticket.Status == TicketStatus.Closed ? "btn-primary" : "btn-outline")"
+                                    @onclick="() => SetStatusAsync(TicketStatus.Closed)">
+                                🔒 Als behoben schließen
+                            </button>
+                            @if (_ticket.Status != TicketStatus.Open)
+                            {
+                                <button type="button" class="btn btn-outline btn-sm" @onclick="() => SetStatusAsync(TicketStatus.Open)">
+                                    ↺ Wieder öffnen
+                                </button>
+                            }
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="form-label">Priorität festlegen</div>
+                        <div class="row-wrap" style="gap:0.45rem;">
+                            <button type="button"
+                                    class="btn btn-sm @(_ticket.Priority == TicketPriority.High ? "btn-danger" : "btn-outline")"
+                                    @onclick="() => SetPriorityAsync(TicketPriority.High)">
+                                🔴 Hoch
+                            </button>
+                            <button type="button"
+                                    class="btn btn-sm @(_ticket.Priority == TicketPriority.Medium ? "btn-primary" : "btn-outline")"
+                                    @onclick="() => SetPriorityAsync(TicketPriority.Medium)">
+                                🟡 Mittel
+                            </button>
+                            <button type="button"
+                                    class="btn btn-sm @(_ticket.Priority == TicketPriority.Low ? "btn-primary" : "btn-outline")"
+                                    @onclick="() => SetPriorityAsync(TicketPriority.Low)">
+                                🟢 Niedrig
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin:0;">
+                    <label class="form-label">Text / technische Ergänzungen hinzufügen</label>
+                    <textarea class="form-control" rows="3" @bind="_adminNotesDraft"
+                              placeholder="Zusätzliche Details, Akzeptanzkriterien, betroffene Dateien oder Hinweise für die Umsetzung…"></textarea>
+                    <div style="margin-top:0.5rem;">
+                        <button type="button" class="btn btn-outline btn-sm" @onclick="SaveAdminNotesAsync">Text speichern</button>
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(_generatedPrompt))
+                {
+                    <div class="stack-sm" style="padding:0.9rem; border-radius:var(--radius-sm); background:#0f172a; color:#f8fafc;">
+                        <div class="row-between">
+                            <strong>🤖 Fertiger Antigravity-Prompt (alle Inhalte &amp; Kommentare)</strong>
+                            <button type="button" class="btn btn-primary btn-sm" @onclick="CopyPromptAsync">
+                                @(_copied ? "✓ Kopiert!" : "📋 In Zwischenablage kopieren")
+                            </button>
+                        </div>
+                        <textarea class="form-control" rows="12" readonly
+                                  style="font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:0.84rem; background:#1e293b; color:#f8fafc; border-color:#334155;">@_generatedPrompt</textarea>
+                    </div>
+                }
+            </div>
+        }
+
+        <div class="card stack-md">
+            <h2 style="margin:0;">💬 Kommentare &amp; Rückfragen (@_ticket.Comments.Count)</h2>
+
+            @if (_ticket.Comments.Count == 0)
+            {
+                <p style="margin:0; color:var(--text-muted);">Noch keine Kommentare vorhanden.</p>
+            }
+            else
+            {
+                <div class="stack-sm">
+                    @foreach (var comment in _ticket.Comments)
+                    {
+                        <div style="padding:0.85rem 1rem; border-radius:var(--radius-sm); border:1px solid var(--border-soft); background:@(comment.IsAdminAuthor ? "var(--bg-warm-tint)" : "var(--bg-surface)");">
+                            <div class="row-between" style="margin-bottom:0.35rem;">
+                                <div class="row-wrap" style="gap:0.4rem;">
+                                    <strong>@comment.AuthorUser.DisplayName</strong>
+                                    @if (comment.IsAdminAuthor)
+                                    {
+                                        <span class="badge badge-primary">Admin</span>
+                                    }
+                                    <span style="font-size:0.82rem; color:var(--text-muted);">@comment.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                                </div>
+                                <button type="button" class="btn btn-outline btn-sm" @onclick="() => StartReply(comment)">
+                                    ↩ Antworten
+                                </button>
+                            </div>
+
+                            @if (comment.ParentComment is not null)
+                            {
+                                <div style="font-size:0.82rem; color:var(--text-muted); border-left:3px solid var(--brand-primary); padding-left:0.6rem; margin-bottom:0.45rem;">
+                                    <strong>Antwort auf @comment.ParentComment.AuthorUser.DisplayName:</strong>
+                                    @(comment.ParentComment.Content.Length > 120 ? comment.ParentComment.Content[..120] + "…" : comment.ParentComment.Content)
+                                </div>
+                            }
+
+                            <div style="white-space:pre-line; line-height:1.55;">@comment.Content</div>
+                        </div>
+                    }
+                </div>
+            }
+
+            <div style="border-top:1px solid var(--border-soft); padding-top:0.9rem;" class="stack-sm">
+                @if (_replyToComment is not null)
+                {
+                    <div class="alert alert-info row-between" style="margin:0;">
+                        <span>
+                            <strong>Antwort auf @_replyToComment.AuthorUser.DisplayName:</strong>
+                            “@(_replyToComment.Content.Length > 90 ? _replyToComment.Content[..90] + "…" : _replyToComment.Content)”
+                        </span>
+                        <button type="button" class="btn btn-outline btn-sm" @onclick="() => _replyToComment = null">✕</button>
+                    </div>
+                }
+
+                <div class="form-group" style="margin:0;">
+                    <label class="form-label">@(_replyToComment is null ? "Neuen Kommentar schreiben" : "Ihre Antwort")</label>
+                    <textarea class="form-control" rows="3" @bind="_newComment" placeholder="Kommentar oder Antwort eingeben…"></textarea>
+                </div>
+                <div>
+                    <button type="button" class="btn btn-primary btn-sm" @onclick="AddCommentAsync">
+                        @(_replyToComment is null ? "Kommentar absenden" : "Antwort absenden")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_showEditModal && _ticket is not null)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card" style="max-width:640px;">
+            <div class="row-between" style="margin-bottom:1rem;">
+                <h2 style="margin:0;">Ticket #@_ticket.Id bearbeiten</h2>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="() => _showEditModal = false">✕</button>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Art der Meldung</label>
+                <div class="grid-2">
+                    <button type="button"
+                            class="btn @(_editType == TicketType.Bug ? "btn-primary" : "btn-outline")"
+                            @onclick="() => _editType = TicketType.Bug">
+                        🐞 Fehler
+                    </button>
+                    <button type="button"
+                            class="btn @(_editType == TicketType.Idea ? "btn-primary" : "btn-outline")"
+                            @onclick="() => _editType = TicketType.Idea">
+                        💡 Idee zur Verbesserung
+                    </button>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Titel</label>
+                <input class="form-control" @bind="_editTitle" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Betroffener Bereich / Seite (optional)</label>
+                <input class="form-control" @bind="_editArea" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Beschreibung</label>
+                <textarea class="form-control" rows="6" @bind="_editDescription"></textarea>
+            </div>
+
+            <div class="row-wrap" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-outline" @onclick="() => _showEditModal = false">Abbrechen</button>
+                <button type="button" class="btn btn-primary" @onclick="SaveEditAsync">Änderungen speichern</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private CurrentUserContext? _user;
+    private SupportTicket? _ticket;
+    private string? _toast;
+    private string? _error;
+
+    private string _adminNotesDraft = "";
+    private string? _generatedPrompt;
+    private bool _copied;
+
+    private string _newComment = "";
+    private TicketComment? _replyToComment;
+
+    private bool _showEditModal;
+    private TicketType _editType;
+    private string _editTitle = "";
+    private string _editArea = "";
+    private string _editDescription = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Notifier.OnTopicChanged += HandleTopicChanged;
+        _user = await UserContextService.ResolveAsync(AuthStateProvider);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _ticket = await TicketService.GetTicketDetailsAsync(Id);
+        if (_ticket is not null)
+        {
+            _adminNotesDraft = _ticket.AdminNotes ?? "";
+        }
+    }
+
+    private void OpenEditModal()
+    {
+        if (_ticket is null) return;
+        _editType = _ticket.Type;
+        _editTitle = _ticket.Title;
+        _editArea = _ticket.AffectedArea ?? "";
+        _editDescription = _ticket.Description;
+        _showEditModal = true;
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (_user is null || _ticket is null) return;
+        _error = null;
+        try
+        {
+            await TicketService.UpdateTicketAsync(
+                _ticket.Id, _editType, _editTitle, _editDescription, _editArea, _user.UserId, _user.IsAdmin);
+            _showEditModal = false;
+            _toast = "Ticket aktualisiert.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task SetStatusAsync(TicketStatus status)
+    {
+        if (_user is null || _ticket is null) return;
+        _error = null;
+        try
+        {
+            await TicketService.SetStatusAsync(_ticket.Id, status, _user.UserId, _user.IsAdmin);
+            _toast = $"Status auf „{TicketService.GetStatusLabel(status)}“ geändert.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task SetPriorityAsync(TicketPriority priority)
+    {
+        if (_user is null || _ticket is null) return;
+        _error = null;
+        try
+        {
+            await TicketService.SetPriorityAsync(_ticket.Id, priority, _user.IsAdmin);
+            _toast = $"Priorität auf „{TicketService.GetPriorityLabel(priority)}“ gesetzt.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task SaveAdminNotesAsync()
+    {
+        if (_user is null || _ticket is null) return;
+        _error = null;
+        try
+        {
+            await TicketService.UpdateAdminNotesAsync(_ticket.Id, _adminNotesDraft, _user.IsAdmin);
+            _toast = "Admin-Text gespeichert.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task GeneratePromptAsync()
+    {
+        if (_user is null || _ticket is null) return;
+        _error = null;
+        _copied = false;
+        try
+        {
+            _generatedPrompt = await TicketService.GenerateAntigravityPromptAsync(_ticket.Id, _user.IsAdmin);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task CopyPromptAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_generatedPrompt)) return;
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", _generatedPrompt);
+            _copied = true;
+            _toast = "Antigravity-Prompt in die Zwischenablage kopiert.";
+        }
+        catch
+        {
+            _error = "Kopieren über die Zwischenablage nicht möglich – bitte den Text im Feld markieren und manuell kopieren.";
+        }
+    }
+
+    private void StartReply(TicketComment comment)
+    {
+        _replyToComment = comment;
+    }
+
+    private async Task AddCommentAsync()
+    {
+        if (_user is null || _ticket is null) return;
+        _error = null;
+        try
+        {
+            await TicketService.AddCommentAsync(
+                _ticket.Id, _newComment, _user.UserId, _user.IsAdmin, _replyToComment?.Id);
+            _newComment = "";
+            _replyToComment = null;
+            _toast = "Kommentar gespeichert.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void HandleTopicChanged(string topic)
+    {
+        if (topic != "tickets") return;
+        _ = InvokeAsync(async () =>
+        {
+            await LoadAsync();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        Notifier.OnTopicChanged -= HandleTopicChanged;
+    }
+
+    private static string GetPriorityBadgeClass(TicketPriority p) => p switch
+    {
+        TicketPriority.High => "badge-accent",
+        TicketPriority.Medium => "badge-gold",
+        _ => "badge-success"
+    };
+
+    private static string GetStatusBadgeClass(TicketStatus s) => s switch
+    {
+        TicketStatus.Accepted => "badge-primary",
+        TicketStatus.Closed => "badge-success",
+        TicketStatus.Rejected => "badge-accent",
+        _ => "badge-gold"
+    };
+}

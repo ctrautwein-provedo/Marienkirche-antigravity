@@ -22,6 +22,7 @@ public static class DbSeeder
         await CmsSchemaUpgrader.EnsureCmsTablesAsync(db);
         await KirchenvorstandSchemaUpgrader.EnsureSchemaAsync(db);
         await GroupSchemaUpgrader.EnsureSchemaAsync(db);
+        await TicketSchemaUpgrader.EnsureSchemaAsync(db);
 
         foreach (var role in AppRoles.All)
         {

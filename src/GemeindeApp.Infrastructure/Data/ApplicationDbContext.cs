@@ -35,6 +35,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<CmsMediaAsset> CmsMediaAssets => Set<CmsMediaAsset>();
     public DbSet<CouncilMeeting> CouncilMeetings => Set<CouncilMeeting>();
     public DbSet<CouncilProtocolRevision> CouncilProtocolRevisions => Set<CouncilProtocolRevision>();
+    public DbSet<SupportTicket> SupportTickets => Set<SupportTicket>();
+    public DbSet<TicketComment> TicketComments => Set<TicketComment>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -263,6 +265,36 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .WithMany()
                 .HasForeignKey(x => x.EditedByUserId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<SupportTicket>(entity =>
+        {
+            entity.HasIndex(x => x.Status);
+            entity.HasIndex(x => x.Priority);
+            entity.HasOne(x => x.CreatedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.CreatedByUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.StatusUpdatedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.StatusUpdatedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<TicketComment>(entity =>
+        {
+            entity.HasOne(x => x.Ticket)
+                .WithMany(t => t.Comments)
+                .HasForeignKey(x => x.TicketId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.ParentComment)
+                .WithMany()
+                .HasForeignKey(x => x.ParentCommentId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.AuthorUser)
+                .WithMany()
+                .HasForeignKey(x => x.AuthorUserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

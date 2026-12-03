@@ -183,6 +183,9 @@
             <NavLink class="nav-link" href="/mitglieder" @onclick="() => CloseIfMobile(closeOnClick)">
                 <span class="nav-link-left">👥 <span>Mitglieder</span></span>
             </NavLink>
+            <NavLink class="nav-link" href="/tickets" @onclick="() => CloseIfMobile(closeOnClick)">
+                <span class="nav-link-left">🎫 <span>Tickets &amp; Ideen</span></span>
+            </NavLink>
         </nav>
 
         @if (_user?.CanAccessKirchenvorstand == true)

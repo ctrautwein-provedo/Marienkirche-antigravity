@@ -168,6 +168,7 @@ builder.Services.AddScoped<WikiService>();
 builder.Services.AddScoped<CouncilService>();
 builder.Services.AddScoped<ChatService>();
 builder.Services.AddScoped<CmsService>();
+builder.Services.AddScoped<TicketService>();
 
 var app = builder.Build();
 
