@@ -18,11 +18,7 @@ public static class DbSeeder
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
 
-        await db.Database.EnsureCreatedAsync();
-        await CmsSchemaUpgrader.EnsureCmsTablesAsync(db);
-        await KirchenvorstandSchemaUpgrader.EnsureSchemaAsync(db);
-        await GroupSchemaUpgrader.EnsureSchemaAsync(db);
-        await TicketSchemaUpgrader.EnsureSchemaAsync(db);
+        await DatabaseSchemaPipeline.EnsureAllSchemasUpToDateAsync(db);
 
         foreach (var role in AppRoles.All)
         {

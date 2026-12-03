@@ -168,7 +168,7 @@
                 @foreach (var item in _news)
                 {
                     <a href="/aktuelles/@item.Slug" class="card pub-teaser-card">
-                        <span class="badge badge-gold" style="align-self:flex-start;">@item.PublishedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</span>
+                        <span class="pub-news-date">@item.PublishedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</span>
                         <h3 style="margin:0.35rem 0 0.25rem;">@item.Title</h3>
                         <p style="margin:0; color:var(--pub-muted); font-size:0.9rem;">@item.Summary</p>
                         <span class="pub-card-link">Weiterlesen →</span>

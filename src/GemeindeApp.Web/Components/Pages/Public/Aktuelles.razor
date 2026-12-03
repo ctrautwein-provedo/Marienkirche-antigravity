@@ -16,7 +16,7 @@
             @if (_article is not null)
             {
                 <div class="row-wrap" style="margin-top:0.5rem;">
-                    <span class="badge badge-gold">@_article.PublishedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</span>
+                    <span class="pub-news-date">@_article.PublishedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</span>
                     <span class="badge">@_article.AuthorName</span>
                 </div>
                 <h1 class="pub-serif-h1">@_article.Title</h1>
@@ -63,7 +63,7 @@ else
                 {
                     <a href="/aktuelles/@item.Slug" class="card pub-teaser-card">
                         <div class="row-wrap">
-                            <span class="badge badge-gold">@item.PublishedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</span>
+                            <span class="pub-news-date">@item.PublishedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</span>
                             @if (item.IsPinned) { <span class="badge badge-accent">Wichtig</span> }
                         </div>
                         <h3 style="margin:0.35rem 0 0.25rem;">@item.Title</h3>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using GemeindeApp.Core.Entities;
 using GemeindeApp.Infrastructure.Data;
@@ -10,8 +11,13 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+
+var germanCulture = CultureInfo.GetCultureInfo("de-DE");
+CultureInfo.DefaultThreadCurrentCulture = germanCulture;
+CultureInfo.DefaultThreadCurrentUICulture = germanCulture;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -156,6 +162,7 @@ builder.Services.AddRazorComponents()
         options.DetailedErrors = builder.Environment.IsDevelopment();
     });
 
+builder.Services.AddSingleton(new BackupStoragePaths(appDataDir, sqliteBuilder.DataSource));
 builder.Services.AddSingleton<ParishLiveNotifier>();
 builder.Services.AddSingleton<OAuthProviderStatusService>();
 builder.Services.AddScoped<UserContextService>();
@@ -169,6 +176,7 @@ builder.Services.AddScoped<CouncilService>();
 builder.Services.AddScoped<ChatService>();
 builder.Services.AddScoped<CmsService>();
 builder.Services.AddScoped<TicketService>();
+builder.Services.AddScoped<BackupService>();
 
 var app = builder.Build();
 
@@ -178,6 +186,15 @@ await DbSeeder.SeedAsync(
     allowDemoAccounts: true);
 
 app.UseForwardedHeaders();
+
+var localizationOptions = new RequestLocalizationOptions
+{
+    DefaultRequestCulture = new RequestCulture(germanCulture),
+    SupportedCultures = [germanCulture],
+    SupportedUICultures = [germanCulture]
+};
+localizationOptions.RequestCultureProviders.Clear();
+app.UseRequestLocalization(localizationOptions);
 
 if (!app.Environment.IsDevelopment())
 {

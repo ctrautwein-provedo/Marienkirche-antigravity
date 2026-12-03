@@ -1137,6 +1137,61 @@ table.parish-table th {
     padding: 0 1.5rem;
 }
 
+/* Full-Width Top Utility Bar ("Mein Gemeindeportal") */
+.pub-portal-topbar {
+    display: block;
+    width: 100%;
+    background: linear-gradient(90deg, #1e3a8a 0%, #1d4ed8 55%, #2563eb 100%);
+    color: #ffffff !important;
+    text-decoration: none !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    transition: filter 0.16s ease;
+}
+
+.pub-portal-topbar:hover {
+    filter: brightness(1.08);
+    color: #ffffff !important;
+    text-decoration: none !important;
+}
+
+.pub-portal-topbar-inner {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0.42rem 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.82rem;
+}
+
+.pub-portal-topbar-title {
+    font-family: var(--pub-font-display);
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: #ffffff;
+}
+
+.pub-portal-topbar-cta {
+    font-weight: 600;
+    color: #fde68a;
+    white-space: nowrap;
+}
+
+/* Suppress browser focus outline added by Blazor FocusOnNavigate on h1 */
+h1:focus,
+h1:focus-visible,
+h1[tabindex="-1"]:focus {
+    outline: none;
+    box-shadow: none;
+}
+
+.pub-news-date {
+    font-size: 0.8rem;
+    color: var(--pub-muted);
+    font-weight: 500;
+}
+
 /* Sticky Light Header with Small Official Church Sketch */
 .pub-header {
     position: sticky;

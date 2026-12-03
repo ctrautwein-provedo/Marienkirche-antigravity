@@ -215,6 +215,13 @@ public static class AuthEndpoints
             return Results.File(fullPath, contentType);
         }).RequireAuthorization(policy => policy.RequireRole(AppRoles.Admin, AppRoles.Kirchenvorstand));
 
+        app.MapGet("/api/admin/backups/{fileName}", (string fileName, BackupService backupService) =>
+        {
+            var fullPath = backupService.GetStoredBackupFilePath(fileName, isAdmin: true);
+            if (fullPath is null) return Results.NotFound();
+            return Results.File(fullPath, "application/zip", Path.GetFileName(fullPath));
+        }).RequireAuthorization(policy => policy.RequireRole(AppRoles.Admin));
+
         app.MapGet("/healthz", async (IDbContextFactory<ApplicationDbContext> dbFactory, CancellationToken ct) =>
         {
             await using var db = await dbFactory.CreateDbContextAsync(ct);
