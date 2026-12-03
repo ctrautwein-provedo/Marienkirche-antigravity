@@ -87,6 +87,7 @@ public static class CmsSchemaUpgrader
                 "Email" TEXT NULL,
                 "OfficeHours" TEXT NULL,
                 "Address" TEXT NULL,
+                "PhotoUrl" TEXT NULL,
                 "SortOrder" INTEGER NOT NULL
             );
 
@@ -179,6 +180,11 @@ public static class CmsSchemaUpgrader
         await EnsureColumnsAsync(conn, "CmsBlocks",
         [
             ("Region", "INTEGER NOT NULL DEFAULT 0")
+        ], ct);
+
+        await EnsureColumnsAsync(conn, "CmsContacts",
+        [
+            ("PhotoUrl", "TEXT NULL")
         ], ct);
     }
 

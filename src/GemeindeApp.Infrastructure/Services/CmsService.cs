@@ -1024,6 +1024,7 @@ public sealed partial class CmsService
         string? address,
         int sortOrder,
         bool canEditCms,
+        string? photoUrl = null,
         CancellationToken ct = default)
     {
         EnsureEditor(canEditCms);
@@ -1052,6 +1053,7 @@ public sealed partial class CmsService
         contact.Email = TrimOrNull(email);
         contact.OfficeHours = TrimOrNull(officeHours);
         contact.Address = TrimOrNull(address);
+        contact.PhotoUrl = TrimOrNull(photoUrl);
         contact.SortOrder = sortOrder;
 
         await db.SaveChangesAsync(ct);

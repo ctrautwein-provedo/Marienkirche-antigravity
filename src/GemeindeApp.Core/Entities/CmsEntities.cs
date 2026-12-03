@@ -88,6 +88,7 @@ public class CmsContactPerson
     public string? Email { get; set; }
     public string? OfficeHours { get; set; }
     public string? Address { get; set; }
+    public string? PhotoUrl { get; set; }
     public int SortOrder { get; set; }
 }
 

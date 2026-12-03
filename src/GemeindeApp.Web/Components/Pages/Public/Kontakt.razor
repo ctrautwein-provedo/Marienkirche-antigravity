@@ -27,11 +27,19 @@
             @foreach (var contact in _contacts)
             {
                 <div class="card stack-sm">
-                    <div class="row-between">
-                        <span class="badge badge-primary">@contact.Department</span>
+                    <div style="display:flex; align-items:center; gap:0.9rem;">
+                        @if (!string.IsNullOrWhiteSpace(contact.PhotoUrl))
+                        {
+                            <img src="@contact.PhotoUrl"
+                                 alt="Profilbild @contact.Name"
+                                 style="width:68px; height:68px; border-radius:50%; object-fit:cover; border:2px solid var(--pub-border); box-shadow:0 2px 8px rgba(15,23,42,0.08); flex-shrink:0;" />
+                        }
+                        <div style="min-width:0;">
+                            <span class="badge badge-primary" style="margin-bottom:0.25rem;">@contact.Department</span>
+                            <h3 style="margin:0;">@contact.Name</h3>
+                            <div style="color:var(--pub-muted); font-size:0.9rem;">@contact.RoleTitle</div>
+                        </div>
                     </div>
-                    <h3 style="margin:0;">@contact.Name</h3>
-                    <div style="color:var(--text-muted); font-size:0.9rem;">@contact.RoleTitle</div>
                     @if (!string.IsNullOrWhiteSpace(contact.Phone))
                     {
                         <div>📞 <strong>@contact.Phone</strong></div>

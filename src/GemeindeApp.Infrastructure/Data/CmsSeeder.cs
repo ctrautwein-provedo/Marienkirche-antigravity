@@ -26,6 +26,8 @@ public static class CmsSeeder
         if (!string.IsNullOrWhiteSpace(contentRootPath))
         {
             EnsureSamplePdfExists(contentRootPath);
+            await SyncImportedMediaAssetsAsync(db, contentRootPath);
+            await SyncImportedContactPhotosAsync(db, contentRootPath);
         }
 
         if (await db.CmsPages.AnyAsync())
@@ -768,6 +770,110 @@ public static class CmsSeeder
         );
 
         await db.SaveChangesAsync();
+
+        if (!string.IsNullOrWhiteSpace(contentRootPath))
+        {
+            await SyncImportedContactPhotosAsync(db, contentRootPath);
+        }
+    }
+
+    private static async Task SyncImportedMediaAssetsAsync(ApplicationDbContext db, string contentRootPath)
+    {
+        var uploadsDir = Path.Combine(contentRootPath, "App_Data", "uploads");
+        if (!Directory.Exists(uploadsDir)) return;
+
+        var existingNames = (await db.CmsMediaAssets
+            .AsNoTracking()
+            .Select(m => m.FileName)
+            .ToListAsync())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp", ".svg" };
+        var added = false;
+
+        foreach (var filePath in Directory.GetFiles(uploadsDir, "mk-*"))
+        {
+            var fileName = Path.GetFileName(filePath);
+            if (existingNames.Contains(fileName)) continue;
+
+            var ext = Path.GetExtension(fileName).ToLowerInvariant();
+            if (!allowed.Contains(ext)) continue;
+
+            var fi = new FileInfo(filePath);
+            if (fi.Length <= 0) continue;
+
+            var contentType = ext switch
+            {
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".png" => "image/png",
+                ".webp" => "image/webp",
+                ".svg" => "image/svg+xml",
+                _ => "application/octet-stream"
+            };
+
+            var displayName = Path.GetFileNameWithoutExtension(fileName)
+                .Replace("mk-", "", StringComparison.OrdinalIgnoreCase)
+                .Replace('-', ' ');
+
+            db.CmsMediaAssets.Add(new CmsMediaAsset
+            {
+                FileName = fileName,
+                OriginalName = displayName + ext,
+                ContentType = contentType,
+                SizeBytes = fi.Length,
+                Category = "Marienkirche-Import",
+                AltText = displayName,
+                UploadedAtUtc = fi.LastWriteTimeUtc
+            });
+            added = true;
+        }
+
+        if (added)
+        {
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private static async Task SyncImportedContactPhotosAsync(ApplicationDbContext db, string contentRootPath)
+    {
+        var uploadsDir = Path.Combine(contentRootPath, "App_Data", "uploads");
+        if (!Directory.Exists(uploadsDir)) return;
+
+        var contacts = await db.CmsContacts.Where(c => c.PhotoUrl == null || c.PhotoUrl == "").ToListAsync();
+        if (contacts.Count == 0) return;
+
+        (string Keyword, string FileName)[] mappings =
+        [
+            ("Kaltofen", "mk-kaltofen-friederike-2025-privat.jpg"),
+            ("Glüer", "mk-paul-glueer.jpg"),
+            ("Goldammer", "mk-anna-sylvia-goldammer.jpg"),
+            ("Weiske", "mk-doroweiske.jpeg"),
+            ("Didt", "mk-m-didt.jpg"),
+            ("Grünthaler", "mk-marion-gruenthaler.jpg"),
+            ("Kindergarten", "mk-marion-gruenthaler.jpg"),
+            ("Pfarramt", "mk-doroweiske.jpeg"),
+            ("Friedhof", "mk-dsc09694.jpg")
+        ];
+
+        var changed = false;
+        foreach (var contact in contacts)
+        {
+            foreach (var (keyword, fileName) in mappings)
+            {
+                if (contact.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                    && File.Exists(Path.Combine(uploadsDir, fileName)))
+                {
+                    contact.PhotoUrl = $"/medien/{fileName}";
+                    changed = true;
+                    break;
+                }
+            }
+        }
+
+        if (changed)
+        {
+            await db.SaveChangesAsync();
+        }
     }
 
     private static void EnsureSamplePdfExists(string contentRootPath)
