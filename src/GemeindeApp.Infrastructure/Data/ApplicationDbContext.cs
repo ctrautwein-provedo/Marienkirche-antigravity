@@ -37,6 +37,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<CouncilProtocolRevision> CouncilProtocolRevisions => Set<CouncilProtocolRevision>();
     public DbSet<SupportTicket> SupportTickets => Set<SupportTicket>();
     public DbSet<TicketComment> TicketComments => Set<TicketComment>();
+    public DbSet<UserOnboardingState> UserOnboardingStates => Set<UserOnboardingState>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -294,6 +295,17 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.HasOne(x => x.AuthorUser)
                 .WithMany()
                 .HasForeignKey(x => x.AuthorUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<UserOnboardingState>(entity =>
+        {
+            entity.HasKey(x => x.UserId);
+            entity.Property(x => x.CurrentTopicKey).HasMaxLength(64);
+            entity.Property(x => x.CompletedTopicKeysCsv).HasMaxLength(1000);
+            entity.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

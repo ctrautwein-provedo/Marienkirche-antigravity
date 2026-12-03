@@ -1,0 +1,227 @@
+@page "/hilfe"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@implements IDisposable
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UserContextService UserContextService
+@inject OnboardingUiState OnboardingUi
+
+<PageTitle>Einführung &amp; Hilfe – GemeindePortal</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>🧭 Einführung &amp; Hilfe</h1>
+        <p class="page-subtitle">
+            Lerne das GemeindePortal Schritt für Schritt kennen – oder starte gezielt ein einzelnes Thema, wenn etwas unklar ist.
+        </p>
+    </div>
+</div>
+
+@if (_loading)
+{
+    <div class="card">Lade deinen Einführungsstand…</div>
+}
+else if (_user is not null && OnboardingUi.Overview is { } overview)
+{
+    var baseTopics = overview.Topics.Where(t => string.IsNullOrEmpty(t.Topic.RoleBadge)).ToList();
+    var roleTopics = overview.Topics.Where(t => !string.IsNullOrEmpty(t.Topic.RoleBadge)).ToList();
+    var percent = overview.TotalCount > 0
+        ? (int)Math.Round(overview.CompletedCount * 100.0 / overview.TotalCount)
+        : 0;
+
+    <section class="card onboarding-hub-summary">
+        <div class="onboarding-hub-summary-top">
+            <div>
+                <div class="onboarding-hub-progress-label">
+                    Dein Fortschritt: <strong>@overview.CompletedCount von @overview.TotalCount Themen</strong> erledigt (@percent%)
+                </div>
+                <div class="onboarding-progress-track" style="max-width:420px; margin-top:0.5rem;">
+                    <div class="onboarding-progress-fill" style="width:@(percent)%;"></div>
+                </div>
+                @if (overview.ResumePosition is { } resume && (overview.Status == OnboardingStatus.Paused || overview.Status == OnboardingStatus.InProgress))
+                {
+                    <p style="margin:0.6rem 0 0 0; font-size:0.9rem; color:var(--text-muted);">
+                        Zuletzt pausiert bei <strong>@resume.Topic.Icon @resume.Topic.Title</strong> (Schritt @(resume.StepIndex + 1) von @resume.Topic.Steps.Count).
+                    </p>
+                }
+                else if (!overview.HasUncompletedTopics && overview.TotalCount > 0)
+                {
+                    <p style="margin:0.6rem 0 0 0; font-size:0.9rem; color:var(--success);">
+                        Alle für deine Rollen verfügbaren Themen sind abgeschlossen. Du kannst jedes Thema jederzeit erneut ansehen.
+                    </p>
+                }
+            </div>
+
+            <div class="onboarding-hub-actions">
+                @if (overview.ResumePosition is { } resumePos && (overview.Status == OnboardingStatus.Paused || overview.Status == OnboardingStatus.InProgress))
+                {
+                    <button type="button" class="btn btn-primary" @onclick="ResumeAsync">
+                        ▶ Weiter bei „@resumePos.Topic.Title“
+                    </button>
+                }
+                else if (overview.HasUncompletedTopics)
+                {
+                    <button type="button" class="btn btn-primary" @onclick="StartTourAsync">
+                        🧭 Einführung starten
+                    </button>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-primary" @onclick="RestartTourAsync">
+                        ↻ Komplett-Tour neu starten
+                    </button>
+                }
+
+                @if (overview.CompletedCount > 0 || overview.Status != OnboardingStatus.NotStarted)
+                {
+                    <button type="button" class="btn btn-outline" @onclick="ResetAsync">
+                        Fortschritt zurücksetzen
+                    </button>
+                }
+            </div>
+        </div>
+    </section>
+
+    <section style="margin-top:1.5rem;">
+        <h2 style="margin-bottom:0.85rem;">Grundlagen im GemeindePortal</h2>
+        <div class="onboarding-topic-grid">
+            @foreach (var item in baseTopics)
+            {
+                @RenderTopicCard(item)
+            }
+        </div>
+    </section>
+
+    @if (roleTopics.Count > 0)
+    {
+        <section style="margin-top:1.75rem;">
+            <h2 style="margin-bottom:0.35rem;">Zusatzfunktionen für deine Rollen</h2>
+            <p style="margin:0 0 0.85rem 0; color:var(--text-muted); font-size:0.92rem;">
+                Diese Themen sind speziell für deine erweiterten Berechtigungen freigeschaltet.
+            </p>
+            <div class="onboarding-topic-grid">
+                @foreach (var item in roleTopics)
+                {
+                    @RenderTopicCard(item)
+                }
+            </div>
+        </section>
+    }
+}
+
+@code {
+    private CurrentUserContext? _user;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        OnboardingUi.OnChange += HandleStateChanged;
+        _user = await UserContextService.ResolveAsync(AuthStateProvider);
+        if (_user is not null)
+        {
+            await OnboardingUi.EnsureLoadedAsync(_user, force: true);
+        }
+        _loading = false;
+    }
+
+    private void HandleStateChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task StartTourAsync()
+    {
+        if (_user is null) return;
+        await OnboardingUi.StartFullTourAsync(_user, restart: false);
+    }
+
+    private async Task RestartTourAsync()
+    {
+        if (_user is null) return;
+        await OnboardingUi.StartFullTourAsync(_user, restart: true);
+    }
+
+    private async Task ResumeAsync()
+    {
+        if (_user is null) return;
+        await OnboardingUi.ResumeAsync(_user);
+    }
+
+    private async Task StartTopicAsync(OnboardingTopicProgress item)
+    {
+        if (_user is null) return;
+        if (item.IsPausedHere && OnboardingUi.Overview?.ResumePosition is { } resume)
+        {
+            await OnboardingUi.ResumeAsync(_user);
+            return;
+        }
+
+        await OnboardingUi.StartSingleTopicAsync(_user, item.Topic.Key);
+    }
+
+    private async Task ResetAsync()
+    {
+        if (_user is null) return;
+        await OnboardingUi.ResetProgressAsync(_user);
+    }
+
+    private RenderFragment RenderTopicCard(OnboardingTopicProgress item) => __builder =>
+    {
+        var topic = item.Topic;
+        <article class="card onboarding-topic-card @(item.IsPausedHere ? "is-paused" : item.IsCompleted ? "is-completed" : "")">
+            <div class="onboarding-topic-card-top">
+                <span class="onboarding-topic-card-icon" aria-hidden="true">@topic.Icon</span>
+                <div class="onboarding-topic-badges">
+                    @if (!string.IsNullOrEmpty(topic.RoleBadge))
+                    {
+                        <span class="onboarding-pill pill-role">@topic.RoleBadge</span>
+                    }
+                    @if (item.IsPausedHere)
+                    {
+                        <span class="onboarding-pill pill-paused">⏸ Pausiert</span>
+                    }
+                    else if (item.IsCompleted)
+                    {
+                        <span class="onboarding-pill pill-done">✓ Erledigt</span>
+                    }
+                    else if (item.IsNew)
+                    {
+                        <span class="onboarding-pill pill-new">✨ Neu</span>
+                    }
+                    else
+                    {
+                        <span class="onboarding-pill pill-open">Offen</span>
+                    }
+                </div>
+            </div>
+
+            <h3 style="margin:0.6rem 0 0.35rem 0;">@topic.Title</h3>
+            <p class="onboarding-topic-desc">@topic.ShortDescription</p>
+
+            <div class="onboarding-topic-card-footer">
+                <span class="onboarding-step-count">@topic.Steps.Count Schritte</span>
+                <button type="button"
+                        class="btn @(item.IsPausedHere ? "btn-primary" : "btn-outline") btn-sm"
+                        @onclick="() => StartTopicAsync(item)">
+                    @if (item.IsPausedHere)
+                    {
+                        <span>Hier fortsetzen →</span>
+                    }
+                    else if (item.IsCompleted)
+                    {
+                        <span>Nochmal ansehen</span>
+                    }
+                    else
+                    {
+                        <span>Thema starten</span>
+                    }
+                </button>
+            </div>
+        </article>
+    };
+
+    public void Dispose()
+    {
+        OnboardingUi.OnChange -= HandleStateChanged;
+    }
+}

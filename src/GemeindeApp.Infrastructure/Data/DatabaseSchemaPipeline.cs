@@ -21,6 +21,7 @@ public static class DatabaseSchemaPipeline
         await KirchenvorstandSchemaUpgrader.EnsureSchemaAsync(db, ct);
         await GroupSchemaUpgrader.EnsureSchemaAsync(db, ct);
         await TicketSchemaUpgrader.EnsureSchemaAsync(db, ct);
+        await OnboardingSchemaUpgrader.EnsureSchemaAsync(db, ct);
 
         // Future versioned data migrations can be hooked in here:
         // if (sourceSchemaVersion is < 2) { ... }

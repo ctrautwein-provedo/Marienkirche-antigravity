@@ -4,6 +4,7 @@
 @inject UserContextService UserContextService
 @inject ChatService ChatService
 @inject ParishLiveNotifier Notifier
+@inject OnboardingUiState OnboardingUi
 @inject IConfiguration Configuration
 
 <header class="mobile-header">
@@ -38,7 +39,7 @@
     @if (_user is not null)
     {
         <div class="sidebar-footer">
-            <a href="/profil" class="user-pill" style="text-decoration:none; color:inherit;">
+            <a href="/profil" class="@ProfilePillClass()" style="text-decoration:none; color:inherit;">
                 <div class="avatar-circle">@GetInitials(_user.DisplayName)</div>
                 <div style="min-width:0; flex:1;">
                     <div style="font-weight:650; font-size:0.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">@_user.DisplayName</div>
@@ -118,8 +119,24 @@
     protected override async Task OnInitializedAsync()
     {
         Notifier.OnTopicChanged += HandleTopicChanged;
+        OnboardingUi.OnChange += HandleOnboardingChanged;
         await RefreshAsync();
     }
+
+    private void HandleOnboardingChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private string NavClass(string href)
+        => string.Equals(OnboardingUi.ActiveHighlightHref, href, StringComparison.OrdinalIgnoreCase)
+            ? "nav-link onboarding-highlight"
+            : "nav-link";
+
+    private string ProfilePillClass()
+        => string.Equals(OnboardingUi.ActiveHighlightHref, "/profil", StringComparison.OrdinalIgnoreCase)
+            ? "user-pill onboarding-highlight"
+            : "user-pill";
 
     private async Task RefreshAsync()
     {
@@ -154,37 +171,40 @@
 
         <div class="nav-section-label">Gemeindeleben</div>
         <nav class="nav-list">
-            <NavLink class="nav-link" href="/portal" Match="NavLinkMatch.All" @onclick="() => CloseIfMobile(closeOnClick)">
+            <NavLink class="@NavClass("/portal")" href="/portal" Match="NavLinkMatch.All" @onclick="() => CloseIfMobile(closeOnClick)">
                 <span class="nav-link-left">🏠 <span>Mein Gemeindeleben</span></span>
             </NavLink>
-            <NavLink class="nav-link" href="/gottesdienste" @onclick="() => CloseIfMobile(closeOnClick)">
+            <NavLink class="@NavClass("/gottesdienste")" href="/gottesdienste" @onclick="() => CloseIfMobile(closeOnClick)">
                 <span class="nav-link-left">⛪ <span>Gottesdienste</span></span>
             </NavLink>
-            <NavLink class="nav-link" href="/gruppen" @onclick="() => CloseIfMobile(closeOnClick)">
+            <NavLink class="@NavClass("/gruppen")" href="/gruppen" @onclick="() => CloseIfMobile(closeOnClick)">
                 <span class="nav-link-left">🎵 <span>Gruppen &amp; Kreise</span></span>
             </NavLink>
-            <NavLink class="nav-link" href="/kalender" @onclick="() => CloseIfMobile(closeOnClick)">
+            <NavLink class="@NavClass("/kalender")" href="/kalender" @onclick="() => CloseIfMobile(closeOnClick)">
                 <span class="nav-link-left">📅 <span>Terminkalender</span></span>
             </NavLink>
         </nav>
 
         <div class="nav-section-label">Zusammenarbeit</div>
         <nav class="nav-list">
-            <NavLink class="nav-link" href="/wiki" @onclick="() => CloseIfMobile(closeOnClick)">
+            <NavLink class="@NavClass("/wiki")" href="/wiki" @onclick="() => CloseIfMobile(closeOnClick)">
                 <span class="nav-link-left">📝 <span>Wiki &amp; Mitbringlisten</span></span>
             </NavLink>
-            <NavLink class="nav-link" href="/chat" @onclick="() => CloseIfMobile(closeOnClick)">
+            <NavLink class="@NavClass("/chat")" href="/chat" @onclick="() => CloseIfMobile(closeOnClick)">
                 <span class="nav-link-left">💬 <span>Gemeinde-Chat</span></span>
                 @if (_unreadCount > 0)
                 {
                     <span class="badge badge-accent">@_unreadCount</span>
                 }
             </NavLink>
-            <NavLink class="nav-link" href="/mitglieder" @onclick="() => CloseIfMobile(closeOnClick)">
+            <NavLink class="@NavClass("/mitglieder")" href="/mitglieder" @onclick="() => CloseIfMobile(closeOnClick)">
                 <span class="nav-link-left">👥 <span>Mitglieder</span></span>
             </NavLink>
-            <NavLink class="nav-link" href="/tickets" @onclick="() => CloseIfMobile(closeOnClick)">
+            <NavLink class="@NavClass("/tickets")" href="/tickets" @onclick="() => CloseIfMobile(closeOnClick)">
                 <span class="nav-link-left">🎫 <span>Tickets &amp; Ideen</span></span>
+            </NavLink>
+            <NavLink class="@NavClass("/hilfe")" href="/hilfe" @onclick="() => CloseIfMobile(closeOnClick)">
+                <span class="nav-link-left">🧭 <span>Einführung &amp; Hilfe</span></span>
             </NavLink>
         </nav>
 
@@ -192,13 +212,13 @@
         {
             <div class="nav-section-label">Kirchenvorstand</div>
             <nav class="nav-list">
-                <NavLink class="nav-link" href="/kirchenvorstand/sitzungen" @onclick="() => CloseIfMobile(closeOnClick)">
+                <NavLink class="@NavClass("/kirchenvorstand/sitzungen")" href="/kirchenvorstand/sitzungen" @onclick="() => CloseIfMobile(closeOnClick)">
                     <span class="nav-link-left">🏛️ <span>KV-Sitzungen</span></span>
                 </NavLink>
-                <NavLink class="nav-link" href="/kirchenvorstand/protokolle" @onclick="() => CloseIfMobile(closeOnClick)">
+                <NavLink class="@NavClass("/kirchenvorstand/protokolle")" href="/kirchenvorstand/protokolle" @onclick="() => CloseIfMobile(closeOnClick)">
                     <span class="nav-link-left">📑 <span>Abgenommene Protokolle</span></span>
                 </NavLink>
-                <NavLink class="nav-link" href="/wiki?bereich=kirchenvorstand" @onclick="() => CloseIfMobile(closeOnClick)">
+                <NavLink class="@NavClass("/wiki?bereich=kirchenvorstand")" href="/wiki?bereich=kirchenvorstand" @onclick="() => CloseIfMobile(closeOnClick)">
                     <span class="nav-link-left">🔐 <span>KV-Wiki</span></span>
                 </NavLink>
             </nav>
@@ -208,16 +228,16 @@
         {
             <div class="nav-section-label">Webseite (CMS)</div>
             <nav class="nav-list">
-                <NavLink class="nav-link" href="/cms/seiten" @onclick="() => CloseIfMobile(closeOnClick)">
+                <NavLink class="@NavClass("/cms/seiten")" href="/cms/seiten" @onclick="() => CloseIfMobile(closeOnClick)">
                     <span class="nav-link-left">🧩 <span>Seiten &amp; Bausteine</span></span>
                 </NavLink>
-                <NavLink class="nav-link" href="/cms/aktuelles" @onclick="() => CloseIfMobile(closeOnClick)">
+                <NavLink class="@NavClass("/cms/aktuelles")" href="/cms/aktuelles" @onclick="() => CloseIfMobile(closeOnClick)">
                     <span class="nav-link-left">📰 <span>Aktuelles &amp; News</span></span>
                 </NavLink>
-                <NavLink class="nav-link" href="/cms/publikationen" @onclick="() => CloseIfMobile(closeOnClick)">
+                <NavLink class="@NavClass("/cms/publikationen")" href="/cms/publikationen" @onclick="() => CloseIfMobile(closeOnClick)">
                     <span class="nav-link-left">📖 <span>Predigten &amp; Brief</span></span>
                 </NavLink>
-                <NavLink class="nav-link" href="/cms/kontakte-medien" @onclick="() => CloseIfMobile(closeOnClick)">
+                <NavLink class="@NavClass("/cms/kontakte-medien")" href="/cms/kontakte-medien" @onclick="() => CloseIfMobile(closeOnClick)">
                     <span class="nav-link-left">📇 <span>Kontakte &amp; Medien</span></span>
                 </NavLink>
             </nav>
@@ -227,13 +247,13 @@
         {
             <div class="nav-section-label">Verwaltung</div>
             <nav class="nav-list">
-                <NavLink class="nav-link" href="/admin/benutzer" @onclick="() => CloseIfMobile(closeOnClick)">
+                <NavLink class="@NavClass("/admin/benutzer")" href="/admin/benutzer" @onclick="() => CloseIfMobile(closeOnClick)">
                     <span class="nav-link-left">🛡️ <span>Benutzer &amp; Einladungen</span></span>
                 </NavLink>
-                <NavLink class="nav-link" href="/admin/mails" @onclick="() => CloseIfMobile(closeOnClick)">
+                <NavLink class="@NavClass("/admin/mails")" href="/admin/mails" @onclick="() => CloseIfMobile(closeOnClick)">
                     <span class="nav-link-left">✉️ <span>Mail-Postausgang</span></span>
                 </NavLink>
-                <NavLink class="nav-link" href="/admin/backups" @onclick="() => CloseIfMobile(closeOnClick)">
+                <NavLink class="@NavClass("/admin/backups")" href="/admin/backups" @onclick="() => CloseIfMobile(closeOnClick)">
                     <span class="nav-link-left">💾 <span>Backups &amp; Restore</span></span>
                 </NavLink>
             </nav>
@@ -259,5 +279,6 @@
     public void Dispose()
     {
         Notifier.OnTopicChanged -= HandleTopicChanged;
+        OnboardingUi.OnChange -= HandleOnboardingChanged;
     }
 }

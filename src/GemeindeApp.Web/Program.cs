@@ -181,6 +181,8 @@ builder.Services.AddScoped<ChatService>();
 builder.Services.AddScoped<CmsService>();
 builder.Services.AddScoped<TicketService>();
 builder.Services.AddScoped<BackupService>();
+builder.Services.AddScoped<OnboardingService>();
+builder.Services.AddScoped<OnboardingUiState>();
 
 var app = builder.Build();
 
