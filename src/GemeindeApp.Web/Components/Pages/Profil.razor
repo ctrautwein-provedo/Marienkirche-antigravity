@@ -41,9 +41,13 @@
                 <label class="form-label">Telefonnummer (optional)</label>
                 <input class="form-control" @bind="_phone" placeholder="z. B. 0151 12345678" />
             </div>
-            <label class="checkbox-row" style="margin-bottom:0.9rem;">
+            <label class="checkbox-row" style="margin-bottom:0.55rem;">
                 <input type="checkbox" @bind="_phoneVisible" />
                 <span>Telefonnummer für andere Gemeindemitglieder sichtbar machen</span>
+            </label>
+            <label class="checkbox-row" style="margin-bottom:0.9rem;">
+                <input type="checkbox" @bind="_receiveTicketCommentEmails" />
+                <span>E-Mails zu Ticket-Kommentaren &amp; Status-Updates erhalten</span>
             </label>
             <div class="form-group">
                 <label class="form-label">Kurzvorstellung / Aufgaben in der Gemeinde</label>
@@ -85,6 +89,7 @@
     private string _displayName = "";
     private string _phone = "";
     private bool _phoneVisible;
+    private bool _receiveTicketCommentEmails = true;
     private string _bio = "";
     private string _currentPw = "";
     private string _newPw = "";
@@ -103,6 +108,7 @@
             _displayName = _user.DisplayName;
             _phone = _user.PhoneNumber ?? "";
             _phoneVisible = _user.PhoneVisibleToMembers;
+            _receiveTicketCommentEmails = _user.ReceiveTicketCommentEmails;
             _bio = _user.Bio ?? "";
             var identityUser = await UserManager.FindByIdAsync(_user.Id);
             if (identityUser is not null)
@@ -125,6 +131,7 @@
         entity.DisplayName = string.IsNullOrWhiteSpace(_displayName) ? entity.DisplayName : _displayName.Trim();
         entity.PhoneNumber = string.IsNullOrWhiteSpace(_phone) ? null : _phone.Trim();
         entity.PhoneVisibleToMembers = _phoneVisible;
+        entity.ReceiveTicketCommentEmails = _receiveTicketCommentEmails;
         entity.Bio = string.IsNullOrWhiteSpace(_bio) ? null : _bio.Trim();
         await db.SaveChangesAsync();
 

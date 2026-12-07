@@ -8,6 +8,7 @@
 @inject GroupService GroupService
 @inject WikiService WikiService
 @inject CouncilService CouncilService
+@inject TicketService TicketService
 
 <PageTitle>Mein Gemeindeleben – Gemeindeportal</PageTitle>
 
@@ -240,6 +241,85 @@ else
                 }
             </div>
         }
+
+        <div class="card">
+            <div class="row-between" style="margin-bottom:0.85rem;">
+                <h2 style="margin:0;">🎫 Meine Tickets &amp; Aufgaben</h2>
+                <a href="/tickets" class="btn btn-outline btn-sm">Zum Tickets-Dashboard</a>
+            </div>
+            <div class="grid-2">
+                <div>
+                    <div class="nav-section-label" style="padding:0 0 0.45rem 0;">Mir zugewiesen (@_myTickets.AssignedToMe.Count)</div>
+                    @if (_myTickets.AssignedToMe.Count == 0)
+                    {
+                        <p style="margin:0; font-size:0.9rem; color:var(--text-muted);">Aktuell sind dir keine offenen Tickets zugewiesen.</p>
+                    }
+                    else
+                    {
+                        <div class="stack-sm">
+                            @foreach (var t in _myTickets.AssignedToMe.Take(5))
+                            {
+                                var overdue = TicketService.IsOverdue(t);
+                                <a href="/tickets/@t.Id" class="ticket-mini-row">
+                                    <div style="min-width:0;">
+                                        <div style="font-weight:650;">@TicketService.GetTypeIcon(t.Type) #@t.Id @t.Title</div>
+                                        <div style="font-size:0.8rem; color:@(overdue ? "var(--danger)" : "var(--text-muted)");">
+                                            @TicketService.GetStatusLabel(t.Status)
+                                            @if (t.DueDateUtc.HasValue)
+                                            {
+                                                <span> · Fällig @t.DueDateUtc.Value.ToLocalTime().ToString("dd.MM.yyyy")@(overdue ? " (Überfällig)" : "")</span>
+                                            }
+                                            @if (t.AssignedToGroup is not null && string.IsNullOrEmpty(t.AssignedToUserId))
+                                            {
+                                                <span> · 👥 @t.AssignedToGroup.Name</span>
+                                            }
+                                        </div>
+                                    </div>
+                                    <span class="badge @(overdue ? "badge-accent" : "badge-primary")">@TicketService.GetPriorityLabel(t.Priority)</span>
+                                </a>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <div>
+                    <div class="nav-section-label" style="padding:0 0 0.45rem 0;">Von mir erstellt (@_myTickets.CreatedByMe.Count)</div>
+                    @if (_myTickets.CreatedByMe.Count == 0)
+                    {
+                        <p style="margin:0; font-size:0.9rem; color:var(--text-muted);">Keine offenen selbst erstellten Tickets.</p>
+                    }
+                    else
+                    {
+                        <div class="stack-sm">
+                            @foreach (var t in _myTickets.CreatedByMe.Take(5))
+                            {
+                                <a href="/tickets/@t.Id" class="ticket-mini-row">
+                                    <div style="min-width:0;">
+                                        <div style="font-weight:650;">@TicketService.GetTypeIcon(t.Type) #@t.Id @t.Title</div>
+                                        <div style="font-size:0.8rem; color:var(--text-muted);">
+                                            @TicketService.GetStatusLabel(t.Status)
+                                            @if (t.AssignedToUser is not null)
+                                            {
+                                                <span> · 👤 @t.AssignedToUser.DisplayName</span>
+                                            }
+                                            else if (t.AssignedToGroup is not null)
+                                            {
+                                                <span> · 👥 @t.AssignedToGroup.Name</span>
+                                            }
+                                            else
+                                            {
+                                                <span> · Unzugewiesen</span>
+                                            }
+                                        </div>
+                                    </div>
+                                    <span class="badge">@TicketService.GetStatusLabel(t.Status)</span>
+                                </a>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
     </div>
 }
 
@@ -257,6 +337,7 @@ else
     private List<ParishGroup> _myGroups = [];
     private List<WikiPage> _buffetPages = [];
     private CouncilMeeting? _nextCouncilMeeting;
+    private MyDashboardTickets _myTickets = new([], []);
 
     protected override async Task OnInitializedAsync()
     {
@@ -298,6 +379,7 @@ else
             _nextCouncilMeeting = null;
         }
 
+        _myTickets = await TicketService.GetMyDashboardTicketsAsync(_user.UserId, _user.IsAdmin);
         _loading = false;
     }
 

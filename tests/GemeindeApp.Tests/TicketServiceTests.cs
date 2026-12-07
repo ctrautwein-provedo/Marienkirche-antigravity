@@ -1,6 +1,9 @@
 using GemeindeApp.Core.Entities;
 using GemeindeApp.Infrastructure.Realtime;
 using GemeindeApp.Infrastructure.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace GemeindeApp.Tests;
@@ -89,5 +92,128 @@ public class TicketServiceTests
         var closed = await svc.GetTicketDetailsAsync(ticket.Id);
         Assert.Equal(TicketStatus.Closed, closed!.Status);
         Assert.NotNull(closed.ClosedAtUtc);
+    }
+
+    [Fact]
+    public async Task MaintenanceAutoAssignsToDefaultHausmeister_SendsAssignmentEmail_AndRespectsCommentOptOut()
+    {
+        using var factory = new TestDbFactory();
+        var admin = await factory.CreateUserAsync("u-t-admin", "tadmin@test.de", "Admin");
+        var hausmeister = await factory.CreateUserAsync("u-t-hm", "hausmeister@test.de", "Herr Weber");
+        var reporter = await factory.CreateUserAsync("u-t-rep", "reporter@test.de", "Clara");
+
+        var config = new ConfigurationBuilder().Build();
+        var emailSvc = new EmailNotificationService(factory, config, NullLogger<EmailNotificationService>.Instance);
+        var svc = new TicketService(factory, new ParishLiveNotifier(), emailSvc);
+
+        // Configure default Hausmeister
+        await svc.SaveSettingsAsync(hausmeister.Id, null, isAdmin: true);
+
+        // Reporter creates Maintenance ticket without selecting an assignee -> auto-assigned to Hausmeister + email sent
+        var ticket = await svc.CreateTicketAsync(
+            TicketType.Maintenance,
+            "Lampe im Vorraum flackert",
+            "Die Deckenlampe links am Eingang flackert stark.",
+            "Vorraum",
+            reporter.Id,
+            dueDateUtc: DateTime.UtcNow.AddDays(-1));
+
+        Assert.Equal(hausmeister.Id, ticket.AssignedToUserId);
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var outbox = await db.OutboxEmails.ToListAsync();
+            Assert.Single(outbox);
+            Assert.Equal("hausmeister@test.de", outbox[0].ToEmail);
+            Assert.Contains($"#{ticket.Id}", outbox[0].Subject);
+        }
+
+        // Hausmeister disables comment/status emails -> comment from reporter should NOT email Hausmeister
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var hmEntity = await db.Users.FindAsync(hausmeister.Id);
+            hmEntity!.ReceiveTicketCommentEmails = false;
+            await db.SaveChangesAsync();
+        }
+
+        await svc.AddCommentAsync(ticket.Id, "Ist inzwischen ganz ausgefallen.", reporter.Id, isAdmin: false);
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var outbox = await db.OutboxEmails.ToListAsync();
+            Assert.Single(outbox); // Still only the assignment email
+        }
+
+        // Hausmeister (assignee) can set status to InProgress and Closed, and reporter gets email (opt-in default)
+        await svc.SetStatusAsync(ticket.Id, TicketStatus.InProgress, hausmeister.Id, isAdmin: false);
+        await svc.SetStatusAsync(ticket.Id, TicketStatus.Closed, hausmeister.Id, isAdmin: false);
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var reporterEmails = await db.OutboxEmails.Where(e => e.ToEmail == "reporter@test.de").ToListAsync();
+            Assert.Single(reporterEmails);
+            Assert.Contains("Erledigt", reporterEmails[0].Subject);
+        }
+    }
+
+    [Fact]
+    public async Task PrivateTasks_Checklists_SelfClaim_AndDashboardStatsWorkCorrectly()
+    {
+        using var factory = new TestDbFactory();
+        var creator = await factory.CreateUserAsync("u-p-creator", "creator@test.de", "Eva");
+        var assignee = await factory.CreateUserAsync("u-p-assignee", "assignee@test.de", "Jonas");
+        var outsider = await factory.CreateUserAsync("u-p-outsider", "outsider@test.de", "Paul");
+        var svc = new TicketService(factory, new ParishLiveNotifier());
+
+        // Create private task assigned to Jonas (overdue)
+        var privateTask = await svc.CreateTicketAsync(
+            TicketType.Task,
+            "Spendenquittung prüfen",
+            "Bitte vertraulich prüfen.",
+            "Büro",
+            creator.Id,
+            priority: TicketPriority.High,
+            assignedToUserId: assignee.Id,
+            dueDateUtc: DateTime.UtcNow.AddDays(-2),
+            isPrivate: true);
+
+        // Create public unassigned task
+        var publicTask = await svc.CreateTicketAsync(
+            TicketType.Task,
+            "Stühle im Gemeindesaal stellen",
+            "Für Sonntag 40 Stühle stellen.",
+            "Gemeindesaal",
+            creator.Id);
+
+        // Outsider sees only the public task, not the private task
+        var outsiderTickets = await svc.GetTicketsAsync(viewerUserId: outsider.Id, viewerIsAdmin: false);
+        Assert.Single(outsiderTickets);
+        Assert.Equal(publicTask.Id, outsiderTickets[0].Id);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            svc.GetTicketDetailsAsync(privateTask.Id, viewerUserId: outsider.Id, viewerIsAdmin: false));
+
+        // Assignee sees private task in personal dashboard
+        var myDash = await svc.GetMyDashboardTicketsAsync(assignee.Id, isAdmin: false);
+        Assert.Single(myDash.AssignedToMe);
+        Assert.Equal(privateTask.Id, myDash.AssignedToMe[0].Id);
+
+        // Checklist CRUD
+        var item = await svc.AddChecklistItemAsync(privateTask.Id, "Beleg kontrollieren", assignee.Id, isAdmin: false);
+        await svc.ToggleChecklistItemAsync(item.Id, assignee.Id, isAdmin: false);
+        var details = await svc.GetTicketDetailsAsync(privateTask.Id, assignee.Id, viewerIsAdmin: false);
+        Assert.Single(details!.ChecklistItems);
+        Assert.True(details.ChecklistItems.First().IsDone);
+
+        // Dashboard stats for admin see 1 overdue & 1 unassigned
+        var stats = await svc.GetDashboardStatsAsync(creator.Id, viewerIsAdmin: true);
+        Assert.Equal(2, stats.TotalActive);
+        Assert.Equal(1, stats.OverdueCount);
+        Assert.Equal(1, stats.UnassignedActiveCount);
+
+        // Outsider self-claims the public unassigned task -> moves to InProgress
+        await svc.ClaimTicketAsync(publicTask.Id, outsider.Id, isAdmin: false);
+        var claimed = await svc.GetTicketDetailsAsync(publicTask.Id, outsider.Id, viewerIsAdmin: false);
+        Assert.Equal(outsider.Id, claimed!.AssignedToUserId);
+        Assert.Equal(TicketStatus.InProgress, claimed.Status);
     }
 }

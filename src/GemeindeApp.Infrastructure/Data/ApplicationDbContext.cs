@@ -37,6 +37,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<CouncilProtocolRevision> CouncilProtocolRevisions => Set<CouncilProtocolRevision>();
     public DbSet<SupportTicket> SupportTickets => Set<SupportTicket>();
     public DbSet<TicketComment> TicketComments => Set<TicketComment>();
+    public DbSet<TicketChecklistItem> TicketChecklistItems => Set<TicketChecklistItem>();
+    public DbSet<TicketSettings> TicketSettings => Set<TicketSettings>();
     public DbSet<UserOnboardingState> UserOnboardingStates => Set<UserOnboardingState>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -272,13 +274,49 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         {
             entity.HasIndex(x => x.Status);
             entity.HasIndex(x => x.Priority);
+            entity.HasIndex(x => x.AssignedToUserId);
+            entity.HasIndex(x => x.AssignedToGroupId);
             entity.HasOne(x => x.CreatedByUser)
                 .WithMany()
                 .HasForeignKey(x => x.CreatedByUserId)
                 .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.AssignedToUser)
+                .WithMany()
+                .HasForeignKey(x => x.AssignedToUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.AssignedToGroup)
+                .WithMany()
+                .HasForeignKey(x => x.AssignedToGroupId)
+                .OnDelete(DeleteBehavior.SetNull);
             entity.HasOne(x => x.StatusUpdatedByUser)
                 .WithMany()
                 .HasForeignKey(x => x.StatusUpdatedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<TicketChecklistItem>(entity =>
+        {
+            entity.HasIndex(x => x.TicketId);
+            entity.HasOne(x => x.Ticket)
+                .WithMany(t => t.ChecklistItems)
+                .HasForeignKey(x => x.TicketId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.CompletedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.CompletedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<TicketSettings>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasOne(x => x.DefaultMaintenanceUser)
+                .WithMany()
+                .HasForeignKey(x => x.DefaultMaintenanceUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.DefaultMaintenanceGroup)
+                .WithMany()
+                .HasForeignKey(x => x.DefaultMaintenanceGroupId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
 

@@ -3138,3 +3138,168 @@ h1[tabindex="-1"]:focus {
         padding: 1rem;
     }
 }
+
+
+/* ============================================================
+   Tickets Dashboard, Kanban, Checklist & Photo Preview
+   ============================================================ */
+.ticket-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 0.85rem;
+}
+
+.ticket-kpi-card {
+    padding: 0.95rem 1.05rem;
+}
+
+.ticket-kpi-card.is-danger {
+    border-color: #E7B8B8;
+    background: #FFF9F9;
+}
+
+.ticket-kpi-label {
+    font-size: 0.78rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.ticket-kpi-value {
+    font-size: 1.85rem;
+    font-weight: 800;
+    line-height: 1.15;
+    margin: 0.2rem 0 0.15rem;
+    color: var(--text-main);
+}
+
+.ticket-kpi-sub {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.ticket-stat-row {
+    width: 100%;
+    text-align: left;
+    border: none;
+    background: transparent;
+    padding: 0.25rem 0.35rem;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-family: inherit;
+    color: inherit;
+    transition: background-color 0.14s ease;
+}
+
+.ticket-stat-row:hover {
+    background: var(--bg-warm-tint);
+}
+
+.ticket-stat-bar-track {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    overflow: hidden;
+}
+
+.ticket-stat-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--brand-primary);
+    transition: width 0.2s ease;
+}
+
+.ticket-mini-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-sm);
+    background: var(--bg-warm-tint);
+    color: inherit;
+    text-decoration: none;
+    transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.ticket-mini-row:hover {
+    border-color: var(--brand-primary);
+    text-decoration: none;
+}
+
+.ticket-list-card.is-overdue {
+    border-left: 4px solid var(--danger);
+}
+
+.ticket-kanban-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(220px, 1fr));
+    gap: 0.9rem;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+}
+
+.ticket-kanban-col {
+    background: var(--bg-warm-tint);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-md);
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    min-height: 260px;
+}
+
+.ticket-kanban-col-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.9rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid var(--border-soft);
+}
+
+.ticket-kanban-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.ticket-kanban-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-sm);
+    padding: 0.7rem;
+    box-shadow: var(--shadow-sm);
+}
+
+.ticket-kanban-card.is-overdue {
+    border-left: 3px solid var(--danger);
+}
+
+.ticket-checklist-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.65rem;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface);
+}
+
+.ticket-checklist-row.is-done {
+    background: var(--bg-warm-tint);
+}
+
+.ticket-photo-preview {
+    max-width: 100%;
+    max-height: 360px;
+    object-fit: contain;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-soft);
+    display: block;
+}

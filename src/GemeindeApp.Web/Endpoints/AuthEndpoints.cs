@@ -215,6 +215,26 @@ public static class AuthEndpoints
             return Results.File(fullPath, contentType);
         }).RequireAuthorization(policy => policy.RequireRole(AppRoles.Admin, AppRoles.Kirchenvorstand));
 
+        app.MapGet("/api/tickets/fotos/{fileName}", (string fileName, IWebHostEnvironment env) =>
+        {
+            var safeName = Path.GetFileName(fileName);
+            if (string.IsNullOrWhiteSpace(safeName)) return Results.NotFound();
+
+            var fullPath = Path.Combine(env.ContentRootPath, "App_Data", "ticket-photos", safeName);
+            if (!File.Exists(fullPath)) return Results.NotFound();
+
+            var contentType = Path.GetExtension(safeName).ToLowerInvariant() switch
+            {
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".png" => "image/png",
+                ".webp" => "image/webp",
+                ".gif" => "image/gif",
+                _ => "application/octet-stream"
+            };
+
+            return Results.File(fullPath, contentType);
+        }).RequireAuthorization();
+
         app.MapGet("/api/admin/backups/{fileName}", (string fileName, BackupService backupService) =>
         {
             var fullPath = backupService.GetStoredBackupFilePath(fileName, isAdmin: true);

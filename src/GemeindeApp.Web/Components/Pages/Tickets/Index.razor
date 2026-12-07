@@ -6,16 +6,20 @@
 @inject UserContextService UserContextService
 @inject TicketService TicketService
 @inject ParishLiveNotifier Notifier
-@inject NavigationManager Navigation
+@inject IWebHostEnvironment Env
 
-<PageTitle>Tickets &amp; Ideen – Gemeindeportal</PageTitle>
+<PageTitle>Tickets &amp; Aufgaben – Gemeindeportal</PageTitle>
 
 <div class="page-header">
     <div>
-        <h1>Tickets &amp; Verbesserungsideen</h1>
-        <p class="page-subtitle">Melden Sie Fehler oder reichen Sie Ideen für das Gemeindeportal und die Webseite ein.</p>
+        <h1>🎫 Tickets, Instandhaltung &amp; Aufgaben</h1>
+        <p class="page-subtitle">
+            Hausmeister-Meldungen, Aufgaben für Mitarbeitende &amp; Ehrenamtliche sowie Fehler und Ideen zentral steuern.
+        </p>
     </div>
-    <button type="button" class="btn btn-primary" @onclick="OpenCreateModal">+ Neues Ticket melden</button>
+    <div class="row-wrap">
+        <button type="button" class="btn btn-primary" @onclick="OpenCreateModal">+ Neues Ticket / Aufgabe</button>
+    </div>
 </div>
 
 @if (!string.IsNullOrEmpty(_toast))
@@ -27,146 +31,404 @@
     <div class="alert alert-error">@_error</div>
 }
 
-<div class="card stack-sm" style="margin-bottom:1.25rem;">
-    <div class="row-between" style="flex-wrap:wrap; gap:0.75rem;">
-        <div class="row-wrap" style="gap:0.45rem;">
-            <button type="button" class="tab-btn @(!_onlyMine ? "active" : "")" @onclick="() => SetOnlyMineAsync(false)">
-                Alle Tickets
-            </button>
-            <button type="button" class="tab-btn @(_onlyMine ? "active" : "")" @onclick="() => SetOnlyMineAsync(true)">
-                👤 Nur meine Tickets
-            </button>
-        </div>
-
-        <div class="row-wrap" style="gap:0.5rem;">
-            <select class="form-control" style="width:auto; min-width:140px;" value="@_typeFilter" @onchange="OnTypeFilterChanged">
-                <option value="">Alle Typen</option>
-                <option value="@TicketType.Bug">🐞 Fehler</option>
-                <option value="@TicketType.Idea">💡 Idee</option>
-            </select>
-
-            <select class="form-control" style="width:auto; min-width:155px;" value="@_statusFilter" @onchange="OnStatusFilterChanged">
-                <option value="">Alle Status</option>
-                <option value="@TicketStatus.Open">Neu / Offen</option>
-                <option value="@TicketStatus.Accepted">Angenommen</option>
-                <option value="@TicketStatus.Rejected">Abgelehnt</option>
-                <option value="@TicketStatus.Closed">Geschlossen</option>
-            </select>
-
-            <select class="form-control" style="width:auto; min-width:145px;" value="@_priorityFilter" @onchange="OnPriorityFilterChanged">
-                <option value="">Alle Prioritäten</option>
-                <option value="@TicketPriority.High">🔴 Hoch</option>
-                <option value="@TicketPriority.Medium">🟡 Mittel</option>
-                <option value="@TicketPriority.Low">🟢 Niedrig</option>
-            </select>
-        </div>
-    </div>
+<div class="tabs" style="margin-bottom:1.1rem;">
+    <button type="button" class="tab-btn @(_view == "dashboard" ? "active" : "")" @onclick='() => _view = "dashboard"'>
+        📊 Dashboard &amp; Statistik
+    </button>
+    <button type="button" class="tab-btn @(_view == "list" ? "active" : "")" @onclick='() => _view = "list"'>
+        📋 Liste (@_tickets.Count)
+    </button>
+    <button type="button" class="tab-btn @(_view == "kanban" ? "active" : "")" @onclick='() => _view = "kanban"'>
+        🗂️ Kanban-Board
+    </button>
 </div>
 
-@if (_tickets.Count == 0)
+@if (_loading)
 {
-    <div class="card">
-        <p style="margin:0; color:var(--text-muted);">
-            @(_onlyMine
-                ? "Sie haben noch keine Tickets für die gewählten Filter erstellt."
-                : "Keine Tickets für die gewählten Filter vorhanden.")
-        </p>
-    </div>
+    <div class="card">Lade Tickets &amp; Statistiken…</div>
 }
-else
+else if (_view == "dashboard" && _stats is not null)
 {
-    <div class="stack-sm">
-        @foreach (var ticket in _tickets)
-        {
-            var isMine = _user is not null && string.Equals(ticket.CreatedByUserId, _user.UserId, StringComparison.Ordinal);
-            <div class="card row-between" style="gap:1rem; align-items:flex-start;">
-                <div style="flex:1; min-width:0;">
-                    <div class="row-wrap" style="margin-bottom:0.35rem; gap:0.4rem;">
-                        <span class="badge @(ticket.Type == TicketType.Bug ? "badge-accent" : "badge-primary")">
-                            @(ticket.Type == TicketType.Bug ? "🐞 Fehler" : "💡 Idee")
-                        </span>
-                        <span class="badge @GetPriorityBadgeClass(ticket.Priority)">
-                            Priorität: @TicketService.GetPriorityLabel(ticket.Priority)
-                        </span>
-                        <span class="badge @GetStatusBadgeClass(ticket.Status)">
-                            @TicketService.GetStatusLabel(ticket.Status)
-                        </span>
-                        @if (isMine)
+    <div class="stack-lg">
+        <div class="ticket-kpi-grid">
+            <div class="card ticket-kpi-card">
+                <div class="ticket-kpi-label">Aktive Tickets</div>
+                <div class="ticket-kpi-value">@_stats.TotalActive</div>
+                <div class="ticket-kpi-sub">von @_stats.TotalVisible gesamt</div>
+            </div>
+            <div class="card ticket-kpi-card">
+                <div class="ticket-kpi-label">Neu / Offen</div>
+                <div class="ticket-kpi-value">@_stats.OpenCount</div>
+                <div class="ticket-kpi-sub">@_stats.AcceptedCount angenommen</div>
+            </div>
+            <div class="card ticket-kpi-card">
+                <div class="ticket-kpi-label">In Bearbeitung</div>
+                <div class="ticket-kpi-value" style="color:var(--brand-primary);">@_stats.InProgressCount</div>
+                <div class="ticket-kpi-sub">@_stats.WaitingCount in Rückfrage</div>
+            </div>
+            <div class="card ticket-kpi-card @(_stats.OverdueCount > 0 ? "is-danger" : "")">
+                <div class="ticket-kpi-label">Überfällig</div>
+                <div class="ticket-kpi-value" style="color:@(_stats.OverdueCount > 0 ? "var(--danger)" : "var(--text-main)");">@_stats.OverdueCount</div>
+                <div class="ticket-kpi-sub">Fälligkeit überschritten</div>
+            </div>
+            <div class="card ticket-kpi-card">
+                <div class="ticket-kpi-label">Unzugewiesen</div>
+                <div class="ticket-kpi-value" style="color:@(_stats.UnassignedActiveCount > 0 ? "var(--brand-gold)" : "var(--text-main)");">@_stats.UnassignedActiveCount</div>
+                <div class="ticket-kpi-sub">bereit zur Übernahme</div>
+            </div>
+            <div class="card ticket-kpi-card">
+                <div class="ticket-kpi-label">Erledigt (30 Tage)</div>
+                <div class="ticket-kpi-value" style="color:var(--success);">@_stats.ClosedLast30Days</div>
+                <div class="ticket-kpi-sub">
+                    @(_stats.AverageResolutionDays.HasValue ? $"Ø {_stats.AverageResolutionDays:0.0} Tage Dauer" : "Noch keine Laufzeit")
+                </div>
+            </div>
+        </div>
+
+        <div class="grid-3">
+            <div class="card">
+                <h3 style="margin-bottom:0.75rem;">Nach Status</h3>
+                @RenderBarList(_stats.ByStatus, Math.Max(1, _stats.TotalVisible), bucket => JumpToStatusFilter(bucket.Key))
+            </div>
+            <div class="card">
+                <h3 style="margin-bottom:0.75rem;">Aktive nach Kategorie</h3>
+                @RenderBarList(_stats.ByType, Math.Max(1, _stats.TotalActive), bucket => JumpToTypeFilter(bucket.Key))
+            </div>
+            <div class="card">
+                <h3 style="margin-bottom:0.75rem;">Aktive nach Priorität</h3>
+                @RenderBarList(_stats.ByPriority, Math.Max(1, _stats.TotalActive), bucket => JumpToPriorityFilter(bucket.Key))
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <div class="card">
+                <div class="row-between" style="margin-bottom:0.75rem;">
+                    <h2 style="margin:0;">⏰ Überfällige Tickets</h2>
+                    <span class="badge @(_stats.OverdueCount > 0 ? "badge-accent" : "")">@_stats.OverdueCount</span>
+                </div>
+                @if (_stats.OverdueTickets.Count == 0)
+                {
+                    <p style="margin:0; color:var(--text-muted);">Keine überfälligen Tickets – alles im Zeitplan.</p>
+                }
+                else
+                {
+                    <div class="stack-sm">
+                        @foreach (var t in _stats.OverdueTickets.Take(6))
                         {
-                            <span class="badge">Mein Ticket</span>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(ticket.AffectedArea))
-                        {
-                            <span class="badge" style="color:var(--text-muted);">📍 @ticket.AffectedArea</span>
+                            <a href="/tickets/@t.Id" class="ticket-mini-row">
+                                <div style="min-width:0;">
+                                    <div style="font-weight:650;">@TicketService.GetTypeIcon(t.Type) #@t.Id @t.Title</div>
+                                    <div style="font-size:0.8rem; color:var(--danger);">
+                                        Fällig: @t.DueDateUtc!.Value.ToLocalTime().ToString("dd.MM.yyyy") · @FormatAssignee(t)
+                                    </div>
+                                </div>
+                                <span class="badge badge-accent">@TicketService.GetStatusLabel(t.Status)</span>
+                            </a>
                         }
                     </div>
+                }
+            </div>
 
-                    <h3 style="margin:0 0 0.25rem;">
-                        <a href="/tickets/@ticket.Id" style="color:inherit;">#@ticket.Id · @ticket.Title</a>
-                    </h3>
+            <div class="card">
+                <div class="row-between" style="margin-bottom:0.75rem;">
+                    <h2 style="margin:0;">🙋 Unzugewiesen – jetzt übernehmen</h2>
+                    <span class="badge badge-gold">@_stats.UnassignedActiveCount</span>
+                </div>
+                @if (_stats.UnassignedTickets.Count == 0)
+                {
+                    <p style="margin:0; color:var(--text-muted);">Alle aktiven Tickets sind einer Person oder Gruppe zugewiesen.</p>
+                }
+                else
+                {
+                    <div class="stack-sm">
+                        @foreach (var t in _stats.UnassignedTickets.Take(6))
+                        {
+                            <div class="ticket-mini-row">
+                                <a href="/tickets/@t.Id" style="min-width:0; flex:1; color:inherit; text-decoration:none;">
+                                    <div style="font-weight:650;">@TicketService.GetTypeIcon(t.Type) #@t.Id @t.Title</div>
+                                    <div style="font-size:0.8rem; color:var(--text-muted);">
+                                        @TicketService.GetTypeLabel(t.Type) · Priorität @TicketService.GetPriorityLabel(t.Priority)
+                                    </div>
+                                </a>
+                                <button type="button" class="btn btn-primary btn-sm" @onclick="() => ClaimAsync(t.Id)">
+                                    Übernehmen
+                                </button>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
 
-                    <p style="margin:0 0 0.45rem; color:var(--text-muted); font-size:0.92rem; white-space:pre-line;">
-                        @(ticket.Description.Length > 200 ? ticket.Description[..200] + "…" : ticket.Description)
-                    </p>
-
-                    <div style="font-size:0.83rem; color:var(--text-muted);">
-                        Gemeldet von <strong>@ticket.CreatedByUser.DisplayName</strong> am @ticket.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
-                        · 💬 @ticket.Comments.Count @(ticket.Comments.Count == 1 ? "Kommentar" : "Kommentare")
+        @if (_user?.IsAdmin == true)
+        {
+            <div class="card">
+                <div class="row-between" style="margin-bottom:0.65rem;">
+                    <div>
+                        <h3 style="margin:0;">⚙️ Standard-Zuständigkeit für Instandhaltung (Hausmeister)</h3>
+                        <p style="margin:0.2rem 0 0; font-size:0.86rem; color:var(--text-muted);">
+                            Instandhaltungs-Tickets ohne manuelle Auswahl werden automatisch hierhin zugewiesen und per E-Mail gemeldet.
+                        </p>
                     </div>
                 </div>
-
-                <div class="row-wrap" style="flex-shrink:0;">
-                    <a href="/tickets/@ticket.Id" class="btn btn-outline btn-sm">Details öffnen →</a>
+                <div class="row-wrap" style="align-items:flex-end;">
+                    <div class="form-group" style="margin:0; min-width:260px; flex:1;">
+                        <label class="form-label">Standard-Hausmeister / Gruppe</label>
+                        <select class="form-control" @bind="_defaultMaintenanceTarget">
+                            <option value="">— Keine automatische Zuweisung —</option>
+                            <optgroup label="Personen">
+                                @foreach (var u in _targets.Users)
+                                {
+                                    <option value="@($"user:{u.Id}")">👤 @u.DisplayName</option>
+                                }
+                            </optgroup>
+                            <optgroup label="Gruppen">
+                                @foreach (var g in _targets.Groups)
+                                {
+                                    <option value="@($"group:{g.Id}")">👥 @g.Name</option>
+                                }
+                            </optgroup>
+                        </select>
+                    </div>
+                    <button type="button" class="btn btn-outline" @onclick="SaveDefaultMaintenanceAsync">
+                        Standard speichern
+                    </button>
                 </div>
             </div>
         }
+    </div>
+}
+else if (_view == "list")
+{
+    <div class="card" style="margin-bottom:1rem;">
+        <div class="row-wrap" style="gap:0.65rem; align-items:flex-end;">
+            <div class="form-group" style="margin:0; min-width:165px;">
+                <label class="form-label">Zuständigkeit</label>
+                <select class="form-control" @bind="_assignmentFilter" @bind:after="LoadAsync">
+                    <option value="">Alle sichtbaren</option>
+                    <option value="assigned">Mir zugewiesen</option>
+                    <option value="mine">Von mir erstellt</option>
+                    <option value="unassigned">Unzugewiesen</option>
+                </select>
+            </div>
+            <div class="form-group" style="margin:0; min-width:175px;">
+                <label class="form-label">Kategorie</label>
+                <select class="form-control" @bind="_typeFilter" @bind:after="LoadAsync">
+                    <option value="">Alle Kategorien</option>
+                    <option value="Maintenance">🔧 Instandhaltung (Hausmeister)</option>
+                    <option value="Task">✅ Aufgabe</option>
+                    <option value="Bug">🐛 Fehler</option>
+                    <option value="Idea">💡 Idee</option>
+                </select>
+            </div>
+            <div class="form-group" style="margin:0; min-width:165px;">
+                <label class="form-label">Status</label>
+                <select class="form-control" @bind="_statusFilter" @bind:after="LoadAsync">
+                    <option value="">Alle Status</option>
+                    <option value="Open">Neu / Offen</option>
+                    <option value="Accepted">Angenommen</option>
+                    <option value="InProgress">In Bearbeitung</option>
+                    <option value="Waiting">Rückfrage / Wartend</option>
+                    <option value="Closed">Erledigt</option>
+                    <option value="Rejected">Abgelehnt</option>
+                </select>
+            </div>
+            <div class="form-group" style="margin:0; min-width:140px;">
+                <label class="form-label">Priorität</label>
+                <select class="form-control" @bind="_priorityFilter" @bind:after="LoadAsync">
+                    <option value="">Alle</option>
+                    <option value="High">Hoch</option>
+                    <option value="Medium">Mittel</option>
+                    <option value="Low">Niedrig</option>
+                </select>
+            </div>
+            @if (!string.IsNullOrEmpty(_assignmentFilter) || !string.IsNullOrEmpty(_typeFilter) || !string.IsNullOrEmpty(_statusFilter) || !string.IsNullOrEmpty(_priorityFilter))
+            {
+                <button type="button" class="btn btn-outline btn-sm" @onclick="ResetFiltersAsync">Filter zurücksetzen</button>
+            }
+        </div>
+    </div>
+
+    @if (_tickets.Count == 0)
+    {
+        <div class="card">
+            <p style="margin:0; color:var(--text-muted);">Keine Tickets für die gewählten Filter gefunden.</p>
+        </div>
+    }
+    else
+    {
+        <div class="stack-sm">
+            @foreach (var t in _tickets)
+            {
+                var overdue = TicketService.IsOverdue(t);
+                var doneItems = t.ChecklistItems.Count(i => i.IsDone);
+                var totalItems = t.ChecklistItems.Count;
+                var isUnassigned = string.IsNullOrEmpty(t.AssignedToUserId) && !t.AssignedToGroupId.HasValue;
+
+                <div class="card ticket-list-card @(overdue ? "is-overdue" : "")">
+                    <div class="row-between" style="gap:0.75rem; align-items:flex-start;">
+                        <div style="min-width:0; flex:1;">
+                            <div class="row-wrap" style="gap:0.4rem; margin-bottom:0.35rem;">
+                                <span class="badge">@TicketService.GetTypeIcon(t.Type) @TicketService.GetTypeLabel(t.Type)</span>
+                                <span class="badge @GetStatusBadgeClass(t.Status)">@TicketService.GetStatusLabel(t.Status)</span>
+                                <span class="badge @GetPriorityBadgeClass(t.Priority)">@TicketService.GetPriorityLabel(t.Priority)</span>
+                                @if (t.IsPrivate)
+                                {
+                                    <span class="badge">🔒 Vertraulich</span>
+                                }
+                                @if (overdue)
+                                {
+                                    <span class="badge badge-accent">⏰ Überfällig</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(t.PhotoUrl))
+                                {
+                                    <span class="badge">📷 Foto</span>
+                                }
+                            </div>
+                            <a href="/tickets/@t.Id" style="font-size:1.05rem; font-weight:700; color:var(--text-main);">
+                                #@t.Id · @t.Title
+                            </a>
+                            <div style="font-size:0.84rem; color:var(--text-muted); margin-top:0.25rem;">
+                                Zuständig: <strong>@FormatAssignee(t)</strong>
+                                · Von @t.CreatedByUser.DisplayName
+                                @if (t.DueDateUtc.HasValue)
+                                {
+                                    <span> · Fällig: <strong>@t.DueDateUtc.Value.ToLocalTime().ToString("dd.MM.yyyy")</strong></span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(t.AffectedArea))
+                                {
+                                    <span> · Ort/Bereich: @t.AffectedArea</span>
+                                }
+                                @if (totalItems > 0)
+                                {
+                                    <span> · ☑ @doneItems/@totalItems</span>
+                                }
+                                <span> · 💬 @t.Comments.Count</span>
+                            </div>
+                        </div>
+                        <div class="row-wrap" style="flex-shrink:0;">
+                            @if (isUnassigned && !TicketService.IsFinished(t.Status))
+                            {
+                                <button type="button" class="btn btn-primary btn-sm" @onclick="() => ClaimAsync(t.Id)">
+                                    Ich übernehme das
+                                </button>
+                            }
+                            <a href="/tickets/@t.Id" class="btn btn-outline btn-sm">Öffnen →</a>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+else if (_view == "kanban")
+{
+    var colOpen = _tickets.Where(t => t.Status == TicketStatus.Open || t.Status == TicketStatus.Accepted).ToList();
+    var colProgress = _tickets.Where(t => t.Status == TicketStatus.InProgress).ToList();
+    var colWaiting = _tickets.Where(t => t.Status == TicketStatus.Waiting).ToList();
+    var colClosed = _tickets.Where(t => t.Status == TicketStatus.Closed).Take(15).ToList();
+
+    <div class="ticket-kanban-grid">
+        @RenderKanbanColumn("Neu / Angenommen", colOpen, TicketStatus.InProgress, "▶ Starten")
+        @RenderKanbanColumn("In Bearbeitung", colProgress, TicketStatus.Closed, "✓ Erledigt")
+        @RenderKanbanColumn("Rückfrage / Wartend", colWaiting, TicketStatus.InProgress, "▶ Weiter")
+        @RenderKanbanColumn("Erledigt (letzte 15)", colClosed, null, null)
     </div>
 }
 
 @if (_showCreateModal)
 {
     <div class="modal-backdrop">
-        <div class="modal-card" style="max-width:640px;">
-            <div class="row-between" style="margin-bottom:1rem;">
-                <h2 style="margin:0;">Neues Ticket melden</h2>
+        <div class="modal-card" style="max-width:620px;">
+            <div class="row-between" style="margin-bottom:0.85rem;">
+                <h2 style="margin:0;">Neues Ticket / Aufgabe erstellen</h2>
                 <button type="button" class="btn btn-outline btn-sm" @onclick="() => _showCreateModal = false">✕</button>
             </div>
 
-            <div class="form-group">
-                <label class="form-label">Art der Meldung</label>
-                <div class="grid-2">
-                    <button type="button"
-                            class="btn @(_newType == TicketType.Bug ? "btn-primary" : "btn-outline")"
-                            @onclick="() => _newType = TicketType.Bug">
-                        🐞 Fehler melden
-                    </button>
-                    <button type="button"
-                            class="btn @(_newType == TicketType.Idea ? "btn-primary" : "btn-outline")"
-                            @onclick="() => _newType = TicketType.Idea">
-                        💡 Idee zur Verbesserung
-                    </button>
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Kategorie</label>
+                    <select class="form-control" @bind="_newType">
+                        <option value="@TicketType.Maintenance">🔧 Instandhaltung (Hausmeister)</option>
+                        <option value="@TicketType.Task">✅ Aufgabe (Mitarbeiter / Ehrenamt)</option>
+                        <option value="@TicketType.Bug">🐛 Fehler im Portal / Webseite</option>
+                        <option value="@TicketType.Idea">💡 Verbesserungsidee</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Priorität</label>
+                    <select class="form-control" @bind="_newPriority">
+                        <option value="@TicketPriority.Low">Niedrig</option>
+                        <option value="@TicketPriority.Medium">Mittel</option>
+                        <option value="@TicketPriority.High">Hoch</option>
+                    </select>
                 </div>
             </div>
 
             <div class="form-group">
-                <label class="form-label">Kurzer Titel</label>
-                <input class="form-control" @bind="_newTitle" placeholder="@(_newType == TicketType.Bug ? "z. B. Fehler beim Speichern im Kalender" : "z. B. Export-Funktion für Gruppenmitglieder")" />
+                <label class="form-label">Titel *</label>
+                <input class="form-control" @bind="_newTitle" placeholder="z. B. Heizung im Gemeindesaal entlüften" />
             </div>
 
             <div class="form-group">
-                <label class="form-label">Betroffener Bereich / Seite (optional)</label>
-                <input class="form-control" @bind="_newArea" placeholder="z. B. Gottesdienste, Wiki, CMS, Startseite" />
+                <label class="form-label">Beschreibung *</label>
+                <textarea class="form-control" rows="4" @bind="_newDescription" placeholder="Was genau ist zu tun oder aufgefallen?"></textarea>
             </div>
 
-            <div class="form-group">
-                <label class="form-label">Beschreibung</label>
-                <textarea class="form-control" rows="5" @bind="_newDescription"
-                          placeholder="@(_newType == TicketType.Bug ? "Was ist passiert? Wie lässt sich der Fehler nachstellen?" : "Was möchten Sie verbessern und welchen Nutzen hätte die Änderung?")"></textarea>
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Zuweisen an (optional)</label>
+                    <select class="form-control" @bind="_newAssignTarget">
+                        <option value="">
+                            @(_newType == TicketType.Maintenance && !string.IsNullOrEmpty(_defaultMaintenanceTarget)
+                                ? "Standard-Hausmeister automatisch"
+                                : "Unzugewiesen (offen zur Übernahme)")
+                        </option>
+                        <optgroup label="Personen">
+                            @foreach (var u in _targets.Users)
+                            {
+                                <option value="@($"user:{u.Id}")">👤 @u.DisplayName</option>
+                            }
+                        </optgroup>
+                        <optgroup label="Gruppen">
+                            @foreach (var g in _targets.Groups)
+                            {
+                                <option value="@($"group:{g.Id}")">👥 @g.Name</option>
+                            }
+                        </optgroup>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Fällig bis (optional)</label>
+                    <input type="date" class="form-control" @bind="_newDueDate" />
+                </div>
             </div>
+
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Ort / Bereich (optional)</label>
+                    <input class="form-control" @bind="_newArea" placeholder="z. B. Gemeindesaal, Küche, Kalender" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Foto anhängen (optional, max. 8 MB)</label>
+                    <InputFile OnChange="HandleCreatePhotoUploadAsync" accept="image/*" class="form-control" />
+                    @if (!string.IsNullOrWhiteSpace(_newPhotoUrl))
+                    {
+                        <div style="font-size:0.8rem; color:var(--success); margin-top:0.25rem;">✓ Foto hochgeladen</div>
+                    }
+                </div>
+            </div>
+
+            <label class="checkbox-row" style="margin-bottom:1rem;">
+                <input type="checkbox" @bind="_newIsPrivate" />
+                <span>🔒 Vertraulich – nur für Ersteller, Zugewiesenen/Gruppe &amp; Admin sichtbar</span>
+            </label>
 
             <div class="row-wrap" style="justify-content:flex-end;">
                 <button type="button" class="btn btn-outline" @onclick="() => _showCreateModal = false">Abbrechen</button>
-                <button type="button" class="btn btn-primary" @onclick="CreateTicketAsync">Ticket absenden</button>
+                <button type="button" class="btn btn-primary" disabled="@_saving" @onclick="CreateTicketAsync">
+                    @(_saving ? "Speichere…" : "Ticket erstellen")
+                </button>
             </div>
         </div>
     </div>
@@ -175,16 +437,28 @@ else
 @code {
     private CurrentUserContext? _user;
     private IReadOnlyList<SupportTicket> _tickets = [];
-    private bool _onlyMine;
+    private TicketDashboardStats? _stats;
+    private TicketAssignableTargets _targets = new([], []);
+    private string _defaultMaintenanceTarget = "";
+
+    private string _view = "dashboard";
+    private string _assignmentFilter = "";
     private string _typeFilter = "";
     private string _statusFilter = "";
     private string _priorityFilter = "";
 
+    private bool _loading = true;
+    private bool _saving;
     private bool _showCreateModal;
-    private TicketType _newType = TicketType.Bug;
+    private TicketType _newType = TicketType.Maintenance;
+    private TicketPriority _newPriority = TicketPriority.Medium;
     private string _newTitle = "";
-    private string _newArea = "";
     private string _newDescription = "";
+    private string _newArea = "";
+    private string _newAssignTarget = "";
+    private DateTime? _newDueDate;
+    private bool _newIsPrivate;
+    private string? _newPhotoUrl;
 
     private string? _toast;
     private string? _error;
@@ -193,65 +467,10 @@ else
     {
         Notifier.OnTopicChanged += HandleTopicChanged;
         _user = await UserContextService.ResolveAsync(AuthStateProvider);
+        _targets = await TicketService.GetAssignableTargetsAsync();
+        await LoadSettingsAsync();
         await LoadAsync();
-    }
-
-    private async Task LoadAsync()
-    {
-        TicketType? type = Enum.TryParse<TicketType>(_typeFilter, out var t) ? t : null;
-        TicketStatus? status = Enum.TryParse<TicketStatus>(_statusFilter, out var s) ? s : null;
-        TicketPriority? priority = Enum.TryParse<TicketPriority>(_priorityFilter, out var p) ? p : null;
-        var userIdFilter = _onlyMine ? _user?.UserId : null;
-
-        _tickets = await TicketService.GetTicketsAsync(userIdFilter, type, status, priority);
-    }
-
-    private async Task SetOnlyMineAsync(bool onlyMine)
-    {
-        _onlyMine = onlyMine;
-        await LoadAsync();
-    }
-
-    private async Task OnTypeFilterChanged(ChangeEventArgs e)
-    {
-        _typeFilter = e.Value?.ToString() ?? "";
-        await LoadAsync();
-    }
-
-    private async Task OnStatusFilterChanged(ChangeEventArgs e)
-    {
-        _statusFilter = e.Value?.ToString() ?? "";
-        await LoadAsync();
-    }
-
-    private async Task OnPriorityFilterChanged(ChangeEventArgs e)
-    {
-        _priorityFilter = e.Value?.ToString() ?? "";
-        await LoadAsync();
-    }
-
-    private void OpenCreateModal()
-    {
-        _newType = TicketType.Bug;
-        _newTitle = "";
-        _newArea = "";
-        _newDescription = "";
-        _error = null;
-        _showCreateModal = true;
-    }
-
-    private async Task CreateTicketAsync()
-    {
-        if (_user is null) return;
-        _error = null;
-        try
-        {
-            var created = await TicketService.CreateTicketAsync(_newType, _newTitle, _newDescription, _newArea, _user.UserId);
-            _showCreateModal = false;
-            _toast = $"Ticket #{created.Id} wurde erstellt.";
-            await LoadAsync();
-        }
-        catch (Exception ex) { _error = ex.Message; }
+        _loading = false;
     }
 
     private void HandleTopicChanged(string topic)
@@ -264,23 +483,340 @@ else
         });
     }
 
-    public void Dispose()
+    private async Task LoadSettingsAsync()
     {
-        Notifier.OnTopicChanged -= HandleTopicChanged;
+        var settings = await TicketService.GetSettingsAsync();
+        if (!string.IsNullOrEmpty(settings.DefaultMaintenanceUserId))
+        {
+            _defaultMaintenanceTarget = $"user:{settings.DefaultMaintenanceUserId}";
+        }
+        else if (settings.DefaultMaintenanceGroupId.HasValue)
+        {
+            _defaultMaintenanceTarget = $"group:{settings.DefaultMaintenanceGroupId.Value}";
+        }
+        else
+        {
+            _defaultMaintenanceTarget = "";
+        }
     }
+
+    private async Task LoadAsync()
+    {
+        if (_user is null) return;
+
+        TicketType? type = Enum.TryParse<TicketType>(_typeFilter, out var parsedType) ? parsedType : null;
+        TicketStatus? status = Enum.TryParse<TicketStatus>(_statusFilter, out var parsedStatus) ? parsedStatus : null;
+        TicketPriority? priority = Enum.TryParse<TicketPriority>(_priorityFilter, out var parsedPrio) ? parsedPrio : null;
+
+        _tickets = await TicketService.GetTicketsAsync(
+            type: type,
+            status: status,
+            priority: priority,
+            viewerUserId: _user.UserId,
+            viewerIsAdmin: _user.IsAdmin,
+            assignmentFilter: _assignmentFilter);
+
+        _stats = await TicketService.GetDashboardStatsAsync(_user.UserId, _user.IsAdmin);
+    }
+
+    private void OpenCreateModal()
+    {
+        _error = null;
+        _toast = null;
+        _newTitle = "";
+        _newDescription = "";
+        _newArea = "";
+        _newAssignTarget = "";
+        _newDueDate = null;
+        _newIsPrivate = false;
+        _newPhotoUrl = null;
+        _showCreateModal = true;
+    }
+
+    private async Task HandleCreatePhotoUploadAsync(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        try
+        {
+            var file = e.File;
+            const long maxBytes = 8 * 1024 * 1024;
+            if (file.Size > maxBytes)
+            {
+                _error = "Das Foto darf maximal 8 MB groß sein.";
+                return;
+            }
+
+            var ext = Path.GetExtension(file.Name).ToLowerInvariant();
+            if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp" or ".gif"))
+            {
+                _error = "Bitte nur Bilddateien (JPG, PNG, WEBP, GIF) hochladen.";
+                return;
+            }
+
+            var folder = Path.Combine(Env.ContentRootPath, "App_Data", "ticket-photos");
+            Directory.CreateDirectory(folder);
+            var safeName = $"ticket-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}{ext}";
+            var fullPath = Path.Combine(folder, safeName);
+
+            await using var readStream = file.OpenReadStream(maxBytes);
+            await using var writeStream = File.Create(fullPath);
+            await readStream.CopyToAsync(writeStream);
+
+            _newPhotoUrl = $"/api/tickets/fotos/{safeName}";
+        }
+        catch (Exception ex)
+        {
+            _error = $"Foto-Upload fehlgeschlagen: {ex.Message}";
+        }
+    }
+
+    private async Task CreateTicketAsync()
+    {
+        if (_user is null) return;
+        _error = null;
+        _saving = true;
+        try
+        {
+            var (assignedUserId, assignedGroupId) = ParseAssignTarget(_newAssignTarget);
+            DateTime? dueUtc = _newDueDate.HasValue
+                ? DateTime.SpecifyKind(_newDueDate.Value.Date.AddHours(18), DateTimeKind.Local).ToUniversalTime()
+                : null;
+
+            await TicketService.CreateTicketAsync(
+                _newType,
+                _newTitle,
+                _newDescription,
+                _newArea,
+                _user.UserId,
+                priority: _newPriority,
+                assignedToUserId: assignedUserId,
+                assignedToGroupId: assignedGroupId,
+                dueDateUtc: dueUtc,
+                isPrivate: _newIsPrivate,
+                photoUrl: _newPhotoUrl);
+
+            _showCreateModal = false;
+            _toast = "Ticket erfolgreich erstellt.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task ClaimAsync(int ticketId)
+    {
+        if (_user is null) return;
+        _error = null;
+        try
+        {
+            await TicketService.ClaimTicketAsync(ticketId, _user.UserId, _user.IsAdmin);
+            _toast = $"Ticket #{ticketId} wurde dir zugewiesen (Status: In Bearbeitung).";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task QuickStatusAsync(int ticketId, TicketStatus nextStatus)
+    {
+        if (_user is null) return;
+        _error = null;
+        try
+        {
+            await TicketService.SetStatusAsync(ticketId, nextStatus, _user.UserId, _user.IsAdmin);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task SaveDefaultMaintenanceAsync()
+    {
+        if (_user is null) return;
+        _error = null;
+        try
+        {
+            var (uId, gId) = ParseAssignTarget(_defaultMaintenanceTarget);
+            await TicketService.SaveSettingsAsync(uId, gId, _user.IsAdmin);
+            _toast = "Standard-Zuständigkeit für Instandhaltung gespeichert.";
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task ResetFiltersAsync()
+    {
+        _assignmentFilter = "";
+        _typeFilter = "";
+        _statusFilter = "";
+        _priorityFilter = "";
+        await LoadAsync();
+    }
+
+    private async Task JumpToStatusFilter(string key)
+    {
+        _statusFilter = key switch
+        {
+            "open" => "Open",
+            "accepted" => "Accepted",
+            "inprogress" => "InProgress",
+            "waiting" => "Waiting",
+            "closed" => "Closed",
+            "rejected" => "Rejected",
+            _ => ""
+        };
+        _typeFilter = "";
+        _priorityFilter = "";
+        _view = "list";
+        await LoadAsync();
+    }
+
+    private async Task JumpToTypeFilter(string key)
+    {
+        _typeFilter = key switch
+        {
+            "maintenance" => "Maintenance",
+            "task" => "Task",
+            "bug" => "Bug",
+            "idea" => "Idea",
+            _ => ""
+        };
+        _statusFilter = "";
+        _priorityFilter = "";
+        _view = "list";
+        await LoadAsync();
+    }
+
+    private async Task JumpToPriorityFilter(string key)
+    {
+        _priorityFilter = key switch
+        {
+            "high" => "High",
+            "medium" => "Medium",
+            "low" => "Low",
+            _ => ""
+        };
+        _statusFilter = "";
+        _typeFilter = "";
+        _view = "list";
+        await LoadAsync();
+    }
+
+    private static (string? UserId, int? GroupId) ParseAssignTarget(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return (null, null);
+        if (raw.StartsWith("user:", StringComparison.Ordinal))
+        {
+            return (raw[5..], null);
+        }
+        if (raw.StartsWith("group:", StringComparison.Ordinal) && int.TryParse(raw[6..], out var gid))
+        {
+            return (null, gid);
+        }
+        return (null, null);
+    }
+
+    private static string FormatAssignee(SupportTicket t)
+    {
+        if (t.AssignedToUser is not null) return $"👤 {t.AssignedToUser.DisplayName}";
+        if (t.AssignedToGroup is not null) return $"👥 {t.AssignedToGroup.Name}";
+        return "Unzugewiesen";
+    }
+
+    private static string GetStatusBadgeClass(TicketStatus s) => s switch
+    {
+        TicketStatus.InProgress => "badge-primary",
+        TicketStatus.Waiting => "badge-gold",
+        TicketStatus.Closed => "badge-primary",
+        TicketStatus.Rejected => "badge-accent",
+        _ => ""
+    };
 
     private static string GetPriorityBadgeClass(TicketPriority p) => p switch
     {
         TicketPriority.High => "badge-accent",
         TicketPriority.Medium => "badge-gold",
-        _ => "badge-success"
+        _ => ""
     };
 
-    private static string GetStatusBadgeClass(TicketStatus s) => s switch
+    private RenderFragment RenderBarList(IReadOnlyList<TicketCountBucket> buckets, int maxTotal, Func<TicketCountBucket, Task> onClick) => __builder =>
     {
-        TicketStatus.Accepted => "badge-primary",
-        TicketStatus.Closed => "badge-success",
-        TicketStatus.Rejected => "badge-accent",
-        _ => "badge-gold"
+        <div class="stack-sm">
+            @foreach (var b in buckets)
+            {
+                var pct = maxTotal > 0 ? Math.Min(100, (int)Math.Round(b.Count * 100.0 / maxTotal)) : 0;
+                <button type="button" class="ticket-stat-row" @onclick="() => onClick(b)">
+                    <div class="row-between" style="font-size:0.86rem; margin-bottom:0.22rem;">
+                        <span>@b.Label</span>
+                        <strong>@b.Count</strong>
+                    </div>
+                    <div class="ticket-stat-bar-track">
+                        <div class="ticket-stat-bar-fill" style="width:@(pct)%;"></div>
+                    </div>
+                </button>
+            }
+        </div>
     };
+
+    private RenderFragment RenderKanbanColumn(string title, IReadOnlyList<SupportTicket> items, TicketStatus? nextStatus, string? nextLabel) => __builder =>
+    {
+        <div class="ticket-kanban-col">
+            <div class="ticket-kanban-col-header">
+                <strong>@title</strong>
+                <span class="badge">@items.Count</span>
+            </div>
+            <div class="ticket-kanban-cards">
+                @if (items.Count == 0)
+                {
+                    <div style="font-size:0.84rem; color:var(--text-muted); padding:0.5rem;">Keine Tickets</div>
+                }
+                @foreach (var t in items)
+                {
+                    var overdue = TicketService.IsOverdue(t);
+                    var canMove = _user is not null && (_user.IsAdmin || string.Equals(t.AssignedToUserId, _user.UserId, StringComparison.Ordinal));
+                    <article class="ticket-kanban-card @(overdue ? "is-overdue" : "")">
+                        <div class="row-between" style="gap:0.35rem; margin-bottom:0.25rem;">
+                            <span style="font-size:0.78rem; color:var(--text-muted);">@TicketService.GetTypeIcon(t.Type) #@t.Id</span>
+                            <span class="badge @GetPriorityBadgeClass(t.Priority)" style="font-size:0.7rem;">@TicketService.GetPriorityLabel(t.Priority)</span>
+                        </div>
+                        <a href="/tickets/@t.Id" style="font-weight:650; font-size:0.92rem; color:var(--text-main); display:block; margin-bottom:0.35rem;">
+                            @t.Title
+                        </a>
+                        <div style="font-size:0.78rem; color:var(--text-muted);">
+                            @FormatAssignee(t)
+                            @if (t.DueDateUtc.HasValue)
+                            {
+                                <span style="color:@(overdue ? "var(--danger)" : "inherit");"> · @t.DueDateUtc.Value.ToLocalTime().ToString("dd.MM.")</span>
+                            }
+                        </div>
+                        @if (nextStatus.HasValue && !string.IsNullOrEmpty(nextLabel) && canMove)
+                        {
+                            <div style="margin-top:0.5rem;">
+                                <button type="button" class="btn btn-outline btn-sm" style="width:100%;" @onclick="() => QuickStatusAsync(t.Id, nextStatus.Value)">
+                                    @nextLabel
+                                </button>
+                            </div>
+                        }
+                    </article>
+                }
+            </div>
+        </div>
+    };
+
+    public void Dispose()
+    {
+        Notifier.OnTopicChanged -= HandleTopicChanged;
+    }
 }
