@@ -216,4 +216,60 @@ public class TicketServiceTests
         Assert.Equal(outsider.Id, claimed!.AssignedToUserId);
         Assert.Equal(TicketStatus.InProgress, claimed.Status);
     }
+
+    [Fact]
+    public async Task GroupAssignment_NotifiesOnlyActiveMembers_GrantsGroupStatusAndPrivacyAccess_AndBlocksOutsiders()
+    {
+        using var factory = new TestDbFactory();
+        var creator = await factory.CreateUserAsync("u-g-creator", "gcreator@test.de", "Ersteller");
+        var activeMember = await factory.CreateUserAsync("u-g-active", "gactive@test.de", "Bau-Mitglied");
+        var pendingMember = await factory.CreateUserAsync("u-g-pending", "gpending@test.de", "Wartend");
+        var outsider = await factory.CreateUserAsync("u-g-out", "gout@test.de", "Fremd");
+
+        int groupId;
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var group = new ParishGroup { Name = "Bauausschuss", Description = "Gebäude" };
+            db.ParishGroups.Add(group);
+            await db.SaveChangesAsync();
+            groupId = group.Id;
+
+            db.GroupMemberships.AddRange(
+                new GroupMembership { GroupId = groupId, UserId = creator.Id, Status = MembershipStatus.Active },
+                new GroupMembership { GroupId = groupId, UserId = activeMember.Id, Status = MembershipStatus.Active },
+                new GroupMembership { GroupId = groupId, UserId = pendingMember.Id, Status = MembershipStatus.Pending });
+            await db.SaveChangesAsync();
+        }
+
+        var emailSvc = new EmailNotificationService(factory, new ConfigurationBuilder().Build(), NullLogger<EmailNotificationService>.Instance);
+        var svc = new TicketService(factory, new ParishLiveNotifier(), emailSvc);
+
+        // Private ticket assigned to Bauausschuss -> only activeMember (not creator, not pendingMember) gets email
+        var ticket = await svc.CreateTicketAsync(
+            TicketType.Maintenance,
+            "Dachrinne prüfen",
+            "Nordseite kontrollieren.",
+            "Kirchendach",
+            creator.Id,
+            assignedToGroupId: groupId,
+            isPrivate: true);
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var recipients = await db.OutboxEmails.Select(e => e.ToEmail).ToListAsync();
+            Assert.Single(recipients);
+            Assert.Equal("gactive@test.de", recipients[0]);
+        }
+
+        // Active group member can view private ticket & move status to InProgress
+        var details = await svc.GetTicketDetailsAsync(ticket.Id, activeMember.Id, viewerIsAdmin: false);
+        Assert.NotNull(details);
+        await svc.SetStatusAsync(ticket.Id, TicketStatus.InProgress, activeMember.Id, isAdmin: false);
+
+        // Outsider cannot add checklist item or reassign
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            svc.AddChecklistItemAsync(ticket.Id, "Unbefugt", outsider.Id, isAdmin: false));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            svc.AssignTicketAsync(ticket.Id, outsider.Id, null, outsider.Id, isAdmin: false));
+    }
 }
