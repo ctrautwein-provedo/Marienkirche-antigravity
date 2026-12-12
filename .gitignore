@@ -1,116 +1,31 @@
-### C#
-# Build results
-[Bb]in/
-[Oo]bj/
-
-# Visual Studio cache/options directory
-.vs/
-
-# User-specific files
-*.suo
-*.user
-
-# Debug symbols
-*.pdb
-
-# NuGet Packages
-*.nupkg
-**/[Pp]ackages/*
-!**/[Pp]ackages/build/
-
-# .NET build artifacts
-artifacts/
-
-# Publish output
-publish/
-
-### Node
 # Dependencies
-node_modules/
+/node_modules
+/.pnp
+.pnp.js
 
-# Logs
-*.log
+# Next.js
+/.next/
+/out/
 
-# Runtime data
-*.pid
-*.pid.lock
+# Production
+/build
 
-# Coverage
-coverage/
-*.lcov
-.nyc_output
+# Misc
+.DS_Store
+*.pem
 
-# Build output
-dist/
-build/Release
+# Debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
 
-# TypeScript cache
-*.tsbuildinfo
-
-# Framework build output and caches
-.cache
-.parcel-cache
-.next
-out/
-.nuxt
-
-# dotenv environment variable files
+# Local env files
+.env*.local
 .env
-.env.local
-.env.*.local
 
-# npm cache directory
-.npm
-*.tgz
+# Vercel
+.vercel
 
-# yarn v2
-.yarn/cache
-.yarn/unplugged
-.yarn/install-state.gz
-.pnp.*
-
-### Windows
-# Windows thumbnail cache files
-Thumbs.db
-
-# Folder config file
-[Dd]esktop.ini
-
-# Recycle Bin used on file shares
-$RECYCLE.BIN/
-
-# Windows shortcuts
-*.lnk
-
-### VisualStudio
-# User-specific files
-*.suo
-*.user
-
-# Build results
-[Dd]ebug/
-[Rr]elease/
-x64/
-x86/
-[Ww][Ii][Nn]32/
-[Aa][Rr][Mm]/
-[Aa][Rr][Mm]64/
-[Bb]in/
-[Oo]bj/
-
-# Visual Studio cache/options directory
-.vs/
-
-# MSTest test Results
-[Tt]est[Rr]esult*/
-[Bb]uild[Ll]og.*
-
-# NuGet
-*.nupkg
-**/[Pp]ackages/*
-!**/[Pp]ackages/build/
-*.nuget.props
-*.nuget.targets
-
-# Publish Web Output
-*.[Pp]ublish.xml
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts

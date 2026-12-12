@@ -1,67 +1,58 @@
-# GemeindeApp – Webapp für die Organisation der Kirchgemeinde
+# GemeindeApp – Marienkirche Portal (Next.js + Supabase + Vercel)
 
-Eine moderne, barrierearme Blazor-Webanwendung (.NET 10, C#, SQLite, ASP.NET Core Identity), die Gemeindemitgliedern hilft, Gruppen, Gottesdienste, Termine, gemeinsame Buffets/Wikis und Absprachen einfach zu organisieren – vorkonfiguriert mit Beispieldaten der **Ev.-Luth. Marienkirchgemeinde Leipzig-Stötteritz** (`marienkirche-leipzig.de`).
+Das interne Gemeindeportal der **Ev.-Luth. Marienkirchgemeinde Leipzig-Stötteritz** – vollständig neu aufgebaut ohne .NET mit **Next.js (App Router)**, **TypeScript**, **Tailwind CSS v4** und **Supabase** für direktes Deployment auf **Vercel + Supabase**.
+
+Die öffentliche Webseite und das CMS wurden entfernt. Das Portal konzentriert sich auf eine aufgeräumte, intuitive interne Organisation mit **Light & Dark Mode** sowie einer **komplett scrollbar-freien Top-Workspace-Navigation**.
+
+## UX & Navigation ("Modern Sanctuary")
+
+- **Keine Navigations-Scrollbalken:** Eine fixierte 64px-Top-Leiste mit **5 Arbeitsbereichen** (`Übersicht`, `Termine & Dienste`, `Gemeinde`, `Austausch`, `Leitung`) ersetzt die alte Seitenleiste. Auf Mobilgeräten gibt es eine feste 5-Tab-Leiste am unteren Rand.
+- **Kontextuelle Sub-Navigation:** Mehrseitige Bereiche zeigen direkt unter der Kopfzeile klare Unter-Tabs (z. B. `Gottesdienste & Dienste` | `Terminkalender`).
+- **`⌘K` / `Strg+K` Command Palette:** Direkte Schnellsuche über Bereiche, Gruppen, Wikis/Mitbringlisten, Mitglieder und Aktionen.
+- **Light & Dark Mode:** Umschaltbar in der Kopfzeile oder unter `Mein Profil & Darstellung` (*Warmes Pergament & Salbeigrün* bzw. *Tiefe Abendruhe & Schiefer-Tanne*).
 
 ## Enthaltene Module
 
-- **Mein Gemeindeleben (Dashboard):** Nächster Gottesdienst, offene Dienste zur 1-Klick-Übernahme, eigene Termine, Gruppen und aktive Mitbringlisten.
-- **Gruppen & Kreise:** Offene und geschlossene Gruppen sowie Musikensembles (*Kantoreichor*, *Posaunenchor Stötteritz*, *Kurrende*, *Gemeindeband „#Hashtag“*, *Blockflötenquartett*, *Nachhaltigkeitsausschuss*, *Junge Gemeinde*, *Kalles Freunde*, *Einfallspinsel*, *Vergiss mein nicht*, *Gebetskreis & Morgenlob*, *Seniorentreff & Bibelabend*, *Kochgruppe & Spieleabend*), mehrere Gruppenleiter, Beitrittsanfragen, Einzel- & Serientermine, Zu-/Absagen (RSVP).
-- **Gottesdienste:** Übersicht mit Abendmahl, Taufe, Familiengottesdienst, Kirchenkaffee, Kollekte und Dienste-Besetzung (*Pfarrperson, Kirchner, Lektor, Musik, Technik, Kirchenkaffee*). Admins und `GottesdienstPlaner` planen Dienste; Gemeindemitglieder können sich auf offene Dienste selbst eintragen.
-- **Terminkalender:** Monatsansicht + mobile Terminliste, Filterung nach Gottesdiensten/Gruppen sowie `.ics`-Kalenderexport (`/api/kalender/export.ics`).
-- **Wiki & Mitbringlisten (Buffet-Modus):** Kollaboratives Markdown-Wiki mit Änderungshistorie sowie interaktiven Live-Mitbring-/Helferlisten.
-- **Echtzeit-Chat:** Öffentliche Themenkanäle (`# allgemein`, `# stötteritzer-konzerte`, `# mitfahrgelegenheiten`), automatische Gruppen-Chats und 1:1-Direktnachrichten.
-- **Benutzerverwaltung & Auth:**
-  - Registrierung mit E-Mail-Bestätigung (**Double-Opt-In**), lokal protokolliert im Admin-Postausgang (`/admin/mails`), sofern kein SMTP-Server konfiguriert ist.
-  - Einladungslinks durch Admins oder Gruppenleiter (`/konto/einladung/{token}`).
-  - Rollenmodell: `Benutzer`, `GottesdienstPlaner`, `Admin` (+ gruppenbezogene `Gruppenleiter`-Rechte).
-  - Vorbereitete OAuth-Anmeldung für **Google**, **Microsoft** und **Facebook**.
+- **Übersicht (`/`):** Nächster Gottesdienst, offene Dienste zur 1-Klick-Übernahme, nächste Termine, eigene Aufgaben/Tickets, Gruppen und aktive Mitbringlisten.
+- **Gottesdienste & Dienstplan (`/gottesdienste`):** Liturgische Merkmale, Kollekte und Dienstplan mit Selbst-Eintragung sowie Planungsdialog für `Admin` und `GottesdienstPlaner`.
+- **Terminkalender (`/kalender`):** Monatsraster & Agenda-Liste, Serientermine (`Weekly`, `BiWeekly`, `MonthlyDate`, `MonthlyNthWeekday`), Zu-/Absagen (RSVP) und `.ics`-Kalenderexport (`/api/kalender/export.ics`).
+- **Gruppen & Kreise (`/gruppen`):** 13 vorkonfigurierte Gruppen & Musikensembles, Beitrittsmodi, Leitungsrechte, Gruppentermine, Gruppen-Wikis und Einladungslinks.
+- **Mitgliederverzeichnis (`/mitglieder`):** Durchsuchbare Übersicht mit rollen- und datenschutzkonformer Anzeige von Telefonnummern sowie 1-Klick-Direktnachricht.
+- **Gemeinde-Chat (`/chat`):** Öffentliche Themenkanäle, Gruppenchats und 1:1-Direktnachrichten (inkl. Antwort-Zitaten und Supabase Realtime).
+- **Wiki & Mitbringlisten (`/wiki`):** Sicheres Markdown-Wiki mit Änderungshistorie, Gruppen-/KV-Isolation und interaktiven Buffet-/Helferlisten.
+- **Aufgaben & Tickets (`/tickets`):** KPI-Leiste, Listen- und Board-Ansicht, Checklisten, Kommentare, Vertraulichkeit und Standard-Zuständigkeit für Instandhaltung.
+- **Kirchenvorstand (`/kirchenvorstand`):** Exklusiv für `Kirchenvorstand` & `Admin` – Sitzungen, Protokollant/Andacht-Übernahme, Entwurfseditor, formale Protokollabnahme und KV-Wiki.
+- **Verwaltung (`/verwaltung`):** Registrierungsfreigabe (inkl. Interessensfeldern), Benutzer- & Rollenverwaltung, Einladungslinks und JSON-Export (`/api/admin/export`).
 
-## Starten
+---
+
+## Lokal starten (Demo-Modus ohne Einrichtung)
+
+Sind keine Supabase-Umgebungsvariablen gesetzt, startet die App automatisch im **lokalen Demo-Modus** mit allen Beispieldaten und 1-Klick-Kontowechsel (Passwort: `Gemeinde2026!`):
 
 ```bash
-cd src/GemeindeApp.Web
-dotnet run
+npm.cmd install
+npm.cmd run dev
 ```
 
-Die lokale SQLite-Datenbank wird beim ersten Start automatisch unter `src/GemeindeApp.Web/App_Data/gemeinde.db` angelegt und mit Beispieldaten der Marienkirchgemeinde Leipzig-Stötteritz befüllt.
+Öffnen Sie `http://localhost:3000`.
 
-## Demo-Zugänge (Passwort für alle: `Gemeinde2026!`)
+---
 
-- **Admin & GD-Planer (Pfarramt Stötteritz):** `admin@kirchgemeinde.local`
-- **Gottesdienst-Planerin (Pfarrerin Friederike Kaltofen):** `pfarramt@kirchgemeinde.local`
-- **Gottesdienst-Planer (Pfarrer Paul Glüer):** `glueer@kirchgemeinde.local`
-- **Kirchenmusik (Kantor Reimar Apel – Kantoreichor & Kurrende):** `musik@kirchgemeinde.local`
-- **Leitung Posaunenchor (Frieder Flesch):** `posaunen@kirchgemeinde.local`
-- **Leitung Blockflötenquartett (Christiane Oertel):** `floeten@kirchgemeinde.local`
-- **Gemeindemitglied & Gruppenleiter (Lukas Becker):** `mitglied@kirchgemeinde.local`
+## Deployment mit Supabase & Vercel
 
-## OAuth (Google, Microsoft, Facebook) & SMTP konfigurieren
-
-Hinterlegen Sie die Zugangsdaten über `dotnet user-secrets` oder in `src/GemeindeApp.Web/appsettings.json`:
-
-```json
-"Authentication": {
-  "Google": { "ClientId": "...", "ClientSecret": "..." },
-  "Microsoft": { "ClientId": "...", "ClientSecret": "..." },
-  "Facebook": { "AppId": "...", "AppSecret": "..." }
-},
-"Smtp": {
-  "Host": "smtp.example.org",
-  "Port": "587",
-  "EnableSsl": "true",
-  "Username": "...",
-  "Password": "...",
-  "FromEmail": "gemeinde@example.org",
-  "FromName": "Kirchgemeinde St. Marien"
-}
-```
+1. **Supabase-Projekt anlegen** unter [supabase.com](https://supabase.com).
+2. Im **Supabase SQL Editor** nacheinander ausführen:
+   - `supabase/migrations/0001_initial_schema.sql` (Tabellen, Trigger, RLS-Policies, Storage-Buckets & Realtime)
+   - `supabase/seed.sql` (Beispieldaten der Marienkirchgemeinde Leipzig-Stötteritz)
+3. **Umgebungsvariablen** (siehe `.env.example`) in **Vercel** hinterlegen:
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY` (optional für Admin-Einladungs-Flows)
+4. Repository mit **Vercel** verbinden und deployen (`npm run build`).
 
 ## Tests ausführen
 
 ```bash
-dotnet test
+npm.cmd run test
 ```
-
-## Testweise Veröffentlichung (Fly.io)
-
-Die Dateien `Dockerfile`, `.dockerignore` und `fly.toml` (Region `fra` / Frankfurt, persistentes Volume für `/app/App_Data`) liegen bereit. Eine Schritt-für-Schritt-Anleitung für PowerShell finden Sie in [DEPLOY_FLY.md](DEPLOY_FLY.md).

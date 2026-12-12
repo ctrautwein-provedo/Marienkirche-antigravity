@@ -1,0 +1,197 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Stitch "Modern Sanctuary" Light Palette */
+  --bg-canvas: #f8f7f4;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #f4f3f0;
+  --bg-subtle-high: #e9e8e5;
+  --bg-warm-tint: #fbf7ef;
+  --border-soft: #e6e2da;
+  --border-strong: #bfc9c3;
+
+  --text-main: #1f2421;
+  --text-muted: #5c645e;
+
+  --brand-primary: #1b5e4b;
+  --brand-primary-hover: #004635;
+  --brand-primary-soft: #e4f3ec;
+  --brand-primary-fixed: #aef0d7;
+  --brand-primary-text: #05513f;
+
+  --brand-accent: #c96a4b;
+  --brand-accent-hover: #994529;
+  --brand-accent-soft: #ffdbd0;
+  --brand-accent-text: #7b2f15;
+
+  --brand-gold: #b0812c;
+  --brand-gold-soft: #ffdead;
+  --brand-gold-text: #604100;
+
+  --danger: #ba1a1a;
+  --danger-soft: #ffdad6;
+  --success: #1b6b4c;
+  --success-soft: #dff3e8;
+
+  --shadow-card-hover: 0 4px 16px rgba(31, 36, 33, 0.05);
+}
+
+.dark {
+  /* Stitch "Modern Sanctuary" Dark Palette */
+  --bg-canvas: #121614;
+  --bg-surface: #1a201d;
+  --bg-elevated: #222925;
+  --bg-subtle: #222925;
+  --bg-subtle-high: #2a332e;
+  --bg-warm-tint: #1d2420;
+  --border-soft: #2c3530;
+  --border-strong: #3d4a43;
+
+  --text-main: #f2f1ee;
+  --text-muted: #bec9c3;
+
+  --brand-primary: #2e7d67;
+  --brand-primary-hover: #1b5e4b;
+  --brand-primary-soft: rgba(46, 125, 103, 0.18);
+  --brand-primary-fixed: rgba(46, 125, 103, 0.28);
+  --brand-primary-text: #94d5bd;
+
+  --brand-accent: #d97b5c;
+  --brand-accent-hover: #c96a4b;
+  --brand-accent-soft: rgba(217, 123, 92, 0.18);
+  --brand-accent-text: #ffb59e;
+
+  --brand-gold: #c99a42;
+  --brand-gold-soft: rgba(201, 154, 66, 0.18);
+  --brand-gold-text: #f1be62;
+
+  --danger: #f28b82;
+  --danger-soft: rgba(242, 139, 130, 0.16);
+  --success: #6bd1a5;
+  --success-soft: rgba(107, 209, 165, 0.16);
+
+  --shadow-card-hover: 0 6px 20px rgba(0, 0, 0, 0.28);
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-main);
+  font-family: var(--font-sans), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* Smooth focus ring */
+:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+/* Stitch Sanctuary Signature Surfaces & Controls */
+.sanctuary-hero-wash {
+  background-color: var(--bg-surface);
+  background-image: linear-gradient(
+    135deg,
+    rgba(255, 222, 173, 0.24) 0%,
+    rgba(244, 243, 240, 0.55) 55%,
+    rgba(255, 219, 208, 0.22) 100%
+  );
+}
+
+.dark .sanctuary-hero-wash {
+  background-color: var(--bg-surface);
+  background-image: linear-gradient(
+    135deg,
+    rgba(46, 125, 103, 0.18) 0%,
+    rgba(26, 32, 29, 0.94) 58%,
+    rgba(201, 154, 66, 0.12) 100%
+  );
+}
+
+.sanctuary-card-interactive {
+  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+}
+
+.sanctuary-card-interactive:hover {
+  transform: translateY(-1px);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.sanctuary-input {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  background-color: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.sanctuary-input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.78;
+}
+
+.sanctuary-input:focus {
+  outline: none;
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-primary-soft);
+}
+
+/* Editorial Markdown Styling */
+.sanctuary-prose h1,
+.sanctuary-prose h2,
+.sanctuary-prose h3 {
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-main);
+  margin-top: 1.25em;
+  margin-bottom: 0.45em;
+}
+.sanctuary-prose h2 {
+  font-size: 1.25rem;
+}
+.sanctuary-prose h3 {
+  font-size: 1.05rem;
+}
+.sanctuary-prose p {
+  margin-top: 0.5em;
+  margin-bottom: 0.75em;
+  line-height: 1.65;
+  color: var(--text-main);
+}
+.sanctuary-prose ul,
+.sanctuary-prose ol {
+  margin: 0.5em 0 0.85em 1.25em;
+}
+.sanctuary-prose ul {
+  list-style-type: disc;
+}
+.sanctuary-prose ol {
+  list-style-type: decimal;
+}
+.sanctuary-prose li {
+  margin: 0.25em 0;
+  line-height: 1.6;
+}
+.sanctuary-prose strong {
+  font-weight: 650;
+}
+.sanctuary-prose blockquote {
+  border-left: 3px solid var(--brand-primary);
+  padding-left: 0.9rem;
+  color: var(--text-muted);
+  margin: 0.75em 0;
+}
+.sanctuary-prose code {
+  background: var(--bg-subtle);
+  padding: 0.12rem 0.35rem;
+  border-radius: 6px;
+  font-size: 0.875em;
+}
