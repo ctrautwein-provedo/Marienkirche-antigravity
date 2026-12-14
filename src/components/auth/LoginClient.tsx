@@ -14,6 +14,7 @@ export function LoginClient({
   demoAccounts,
   nextPath,
   initialError,
+  initialNotice,
 }: {
   isDemoMode: boolean;
   demoAccounts: Array<{
@@ -24,6 +25,7 @@ export function LoginClient({
   }>;
   nextPath: string;
   initialError?: string;
+  initialNotice?: string;
 }) {
   const router = useRouter();
   const [email, setEmail] = useState(isDemoMode ? "mitglied@kirchgemeinde.local" : "");
@@ -73,6 +75,12 @@ export function LoginClient({
         {error && (
           <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-[var(--danger-soft)] text-[var(--danger)] text-xs font-medium">
             {error}
+          </div>
+        )}
+
+        {!error && initialNotice && (
+          <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-[var(--success-soft)] text-[var(--success)] text-xs font-medium">
+            {initialNotice}
           </div>
         )}
 

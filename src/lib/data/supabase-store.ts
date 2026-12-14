@@ -20,7 +20,7 @@ import {
   SaveWikiPageInput,
   SaveWorshipServiceInput,
 } from "@/lib/data/types";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   AppRole,
   CalendarEvent,
@@ -1647,7 +1647,7 @@ export class SupabaseParishStore implements ParishStore {
   }
 
   async getInvitationByToken(token: string): Promise<UserInvitation | null> {
-    const sb = await this.client();
+    const sb = createSupabaseAdminClient() ?? (await this.client());
     const { data } = await sb
       .from("user_invitations")
       .select("*, group:parish_groups(name)")

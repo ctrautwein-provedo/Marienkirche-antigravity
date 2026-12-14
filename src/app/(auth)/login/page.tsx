@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; error?: string; status?: string }>;
 }) {
   const store = getParishStore();
   const user = await store.getCurrentUser();
@@ -51,6 +51,11 @@ export default async function LoginPage({
           initialError={
             sp.error === "auth"
               ? "Anmeldung konnte nicht abgeschlossen werden."
+              : undefined
+          }
+          initialNotice={
+            sp.status === "confirmed_pending"
+              ? "Ihre E-Mail-Adresse wurde bestätigt. Sobald Ihr Zugang durch das Pfarramt freigeschaltet wurde, können Sie sich anmelden."
               : undefined
           }
         />

@@ -40,24 +40,10 @@ set search_path = public
 as $$
 declare
     meta_name text;
-    meta_status text;
-    meta_roles text[];
     meta_interests text[];
     meta_note text;
 begin
     meta_name := coalesce(nullif(trim(new.raw_user_meta_data->>'display_name'), ''), split_part(coalesce(new.email, 'Mitglied'), '@', 1));
-    meta_status := coalesce(nullif(new.raw_user_meta_data->>'approval_status', ''), 'Pending');
-    if meta_status not in ('Approved', 'Pending', 'Rejected') then
-        meta_status := 'Pending';
-    end if;
-
-    if new.raw_user_meta_data ? 'roles' and jsonb_typeof(new.raw_user_meta_data->'roles') = 'array' then
-        select coalesce(array_agg(value), '{Benutzer}')
-        into meta_roles
-        from jsonb_array_elements_text(new.raw_user_meta_data->'roles');
-    else
-        meta_roles := '{Benutzer}';
-    end if;
 
     if new.raw_user_meta_data ? 'registration_interests' and jsonb_typeof(new.raw_user_meta_data->'registration_interests') = 'array' then
         select coalesce(array_agg(value), '{}')
@@ -76,8 +62,8 @@ begin
         new.id,
         coalesce(new.email, ''),
         meta_name,
-        meta_status,
-        meta_roles,
+        'Pending',
+        '{Benutzer}'::text[],
         meta_interests,
         meta_note
     )

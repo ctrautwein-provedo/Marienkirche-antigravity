@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { DEMO_SESSION_COOKIE, signDemoUserId } from "@/lib/auth/demo-session";
 import { validateRegistrationDetails } from "@/lib/auth/permissions";
@@ -150,6 +150,16 @@ export async function logoutAction(): Promise<void> {
   redirect("/login");
 }
 
+async function getRequestOrigin(): Promise<string | null> {
+  const h = await headers();
+  const origin = h.get("origin");
+  if (origin) return origin;
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  if (!host) return null;
+  const proto = h.get("x-forwarded-proto") ?? "https";
+  return `${proto}://${host}`;
+}
+
 export async function registerAction(input: {
   email: string;
   displayName: string;
@@ -175,15 +185,15 @@ export async function registerAction(input: {
     return res.ok ? { ok: true } : { ok: false, error: res.error };
   }
 
+  const origin = await getRequestOrigin();
   const sb = await createSupabaseServerClient();
   const { error } = await sb.auth.signUp({
     email: input.email.trim().toLowerCase(),
     password: input.password,
     options: {
+      emailRedirectTo: origin ? `${origin}/api/auth/callback` : undefined,
       data: {
         display_name: input.displayName.trim(),
-        approval_status: "Pending",
-        roles: ["Benutzer"],
         registration_interests: check.normalizedInterests,
         registration_note: check.normalizedNote,
       },
@@ -226,36 +236,61 @@ export async function acceptInvitationAction(input: {
     return { ok: false, error: "Einladung ungültig oder abgelaufen." };
   }
 
-  const sb = await createSupabaseServerClient();
-  const { data, error } = await sb.auth.signUp({
+  const adminClient = createSupabaseAdminClient();
+  if (!adminClient) {
+    return {
+      ok: false,
+      error:
+        "Server-Konfiguration unvollständig (SUPABASE_SERVICE_ROLE_KEY fehlt). Bitte Administrator informieren.",
+    };
+  }
+
+  const { data, error } = await adminClient.auth.admin.createUser({
     email: inv.email,
     password: input.password,
-    options: {
-      data: {
-        display_name: input.displayName.trim(),
-        approval_status: "Approved",
-        roles: [inv.assignedRole],
-      },
+    email_confirm: true,
+    user_metadata: {
+      display_name: input.displayName.trim(),
     },
   });
   if (error || !data.user) {
     return { ok: false, error: error?.message || "Registrierung fehlgeschlagen." };
   }
 
-  const adminClient = createSupabaseAdminClient();
-  const writer = adminClient ?? sb;
-  if (inv.targetGroupId) {
-    await writer.from("group_memberships").insert({
-      group_id: inv.targetGroupId,
-      user_id: data.user.id,
-      role: "Member",
-      status: "Active",
-    });
+  const { error: profileError } = await adminClient
+    .from("profiles")
+    .update({
+      display_name: input.displayName.trim(),
+      approval_status: "Approved",
+      approved_at: new Date().toISOString(),
+      roles: [inv.assignedRole],
+    })
+    .eq("id", data.user.id);
+  if (profileError) {
+    return { ok: false, error: "Profil konnte nicht freigeschaltet werden." };
   }
-  await writer
+
+  if (inv.targetGroupId) {
+    await adminClient.from("group_memberships").upsert(
+      {
+        group_id: inv.targetGroupId,
+        user_id: data.user.id,
+        role: "Member",
+        status: "Active",
+      },
+      { onConflict: "group_id,user_id" }
+    );
+  }
+  await adminClient
     .from("user_invitations")
     .update({ accepted_at: new Date().toISOString() })
     .eq("id", inv.id);
+
+  const sb = await createSupabaseServerClient();
+  await sb.auth.signInWithPassword({
+    email: inv.email,
+    password: input.password,
+  });
 
   return { ok: true };
 }

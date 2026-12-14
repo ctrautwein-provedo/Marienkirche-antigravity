@@ -85,8 +85,9 @@ export default function RegisterPage() {
                 Registrierung eingegangen
               </div>
               <p className="text-sm text-[var(--text-muted)]">
-                Vielen Dank, {displayName}! Sobald Ihr Zugang freigeschaltet wurde,
-                können Sie sich mit Ihrer E-Mail-Adresse anmelden.
+                Vielen Dank, {displayName}! Bitte bestätigen Sie den Link in Ihrer
+                Bestätigungs-E-Mail. Sobald Ihr Zugang zusätzlich durch das Pfarramt
+                freigeschaltet wurde, können Sie sich anmelden.
               </p>
               <Link href="/login">
                 <Button variant="outline">Zur Anmeldung</Button>
