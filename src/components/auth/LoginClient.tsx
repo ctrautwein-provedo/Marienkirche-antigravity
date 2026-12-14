@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, KeyRound, Mail, Sparkles } from "lucide-react";
+import { ArrowRight, KeyRound, Loader2, Mail, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { loginAction, switchDemoAccountAction } from "@/app/actions/portal";
@@ -32,32 +32,49 @@ export function LoginClient({
   const [password, setPassword] = useState(isDemoMode ? "Gemeinde2026!" : "");
   const [error, setError] = useState<string | null>(initialError ?? null);
   const [loading, setLoading] = useState(false);
+  const [loadingLabel, setLoadingLabel] = useState("Wird angemeldet…");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError(null);
+    setLoadingLabel("Wird angemeldet…");
     setLoading(true);
-    const res = await loginAction({ email, password });
-    setLoading(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    try {
+      const res = await loginAction({ email, password });
+      if (!res.ok) {
+        setError(res.error);
+        setLoading(false);
+        return;
+      }
+      setLoadingLabel("Portal wird geladen…");
+      router.push(nextPath);
+      router.refresh();
+    } catch {
+      setError("Anmeldung fehlgeschlagen. Bitte versuchen Sie es erneut.");
+      setLoading(false);
     }
-    router.push(nextPath);
-    router.refresh();
   }
 
   async function handleQuickDemo(userId: string) {
+    if (loading) return;
     setError(null);
+    setLoadingLabel("Wird angemeldet…");
     setLoading(true);
-    const res = await switchDemoAccountAction(userId);
-    setLoading(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    try {
+      const res = await switchDemoAccountAction(userId);
+      if (!res.ok) {
+        setError(res.error);
+        setLoading(false);
+        return;
+      }
+      setLoadingLabel("Portal wird geladen…");
+      router.push(nextPath);
+      router.refresh();
+    } catch {
+      setError("Demo-Wechsel fehlgeschlagen. Bitte versuchen Sie es erneut.");
+      setLoading(false);
     }
-    router.push(nextPath);
-    router.refresh();
   }
 
   return (
@@ -92,6 +109,7 @@ export function LoginClient({
               <Input
                 type="email"
                 required
+                disabled={loading}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@kirchgemeinde.de"
@@ -107,6 +125,7 @@ export function LoginClient({
               <Input
                 type="password"
                 required
+                disabled={loading}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -115,9 +134,23 @@ export function LoginClient({
             </div>
           </div>
 
-          <Button type="submit" disabled={loading} className="w-full h-10">
-            <span>{loading ? "Wird angemeldet…" : "Anmelden"}</span>
-            <ArrowRight className="w-4 h-4" />
+          <Button
+            type="submit"
+            disabled={loading}
+            aria-busy={loading}
+            className="w-full h-10"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                <span>{loadingLabel}</span>
+              </>
+            ) : (
+              <>
+                <span>Anmelden</span>
+                <ArrowRight className="w-4 h-4" />
+              </>
+            )}
           </Button>
         </form>
       </Card>

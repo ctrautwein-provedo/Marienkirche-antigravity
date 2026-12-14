@@ -151,13 +151,28 @@ export async function logoutAction(): Promise<void> {
 }
 
 async function getRequestOrigin(): Promise<string | null> {
+  const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "");
+  if (configuredSiteUrl) return configuredSiteUrl;
+
   const h = await headers();
   const origin = h.get("origin");
-  if (origin) return origin;
+  if (origin && !origin.includes("localhost")) return origin.replace(/\/+$/, "");
+
   const host = h.get("x-forwarded-host") ?? h.get("host");
-  if (!host) return null;
-  const proto = h.get("x-forwarded-proto") ?? "https";
-  return `${proto}://${host}`;
+  if (host && !host.includes("localhost")) {
+    const proto = h.get("x-forwarded-proto") ?? "https";
+    return `${proto}://${host}`;
+  }
+
+  if (process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+  if (origin) return origin.replace(/\/+$/, "");
+  if (host) {
+    const proto = h.get("x-forwarded-proto") ?? "http";
+    return `${proto}://${host}`;
+  }
+  return null;
 }
 
 export async function registerAction(input: {

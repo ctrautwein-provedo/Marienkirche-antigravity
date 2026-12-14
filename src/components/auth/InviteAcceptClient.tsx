@@ -1,5 +1,6 @@
 "use client";
 
+import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { acceptInvitationAction } from "@/app/actions/portal";
@@ -17,20 +18,26 @@ export function InviteAcceptClient({ invitation }: { invitation: UserInvitation 
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError(null);
     setLoading(true);
-    const res = await acceptInvitationAction({
-      token: invitation.token,
-      displayName,
-      password,
-    });
-    setLoading(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    try {
+      const res = await acceptInvitationAction({
+        token: invitation.token,
+        displayName,
+        password,
+      });
+      if (!res.ok) {
+        setError(res.error);
+        setLoading(false);
+        return;
+      }
+      router.push("/");
+      router.refresh();
+    } catch {
+      setError("Einladung konnte nicht angenommen werden. Bitte versuchen Sie es erneut.");
+      setLoading(false);
     }
-    router.push("/");
-    router.refresh();
   }
 
   return (
@@ -56,6 +63,7 @@ export function InviteAcceptClient({ invitation }: { invitation: UserInvitation 
         <Input
           type="text"
           required
+          disabled={loading}
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
           placeholder="Vor- und Nachname"
@@ -68,6 +76,7 @@ export function InviteAcceptClient({ invitation }: { invitation: UserInvitation 
         <Input
           type="password"
           required
+          disabled={loading}
           minLength={8}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -75,8 +84,20 @@ export function InviteAcceptClient({ invitation }: { invitation: UserInvitation 
         />
       </div>
 
-      <Button type="submit" disabled={loading} className="w-full h-10">
-        {loading ? "Konto wird eingerichtet…" : "Einladung annehmen & starten"}
+      <Button
+        type="submit"
+        disabled={loading}
+        aria-busy={loading}
+        className="w-full h-10"
+      >
+        {loading ? (
+          <>
+            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            <span>Konto wird eingerichtet…</span>
+          </>
+        ) : (
+          "Einladung annehmen & starten"
+        )}
       </Button>
     </form>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CheckCircle2, Church } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Church, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { registerAction } from "@/app/actions/portal";
@@ -31,21 +31,27 @@ export default function RegisterPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError(null);
     setLoading(true);
-    const res = await registerAction({
-      displayName,
-      email,
-      password,
-      selectedInterests,
-      note,
-    });
-    setLoading(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    try {
+      const res = await registerAction({
+        displayName,
+        email,
+        password,
+        selectedInterests,
+        note,
+      });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setDone(true);
+    } catch {
+      setError("Registrierung konnte nicht gesendet werden. Bitte versuchen Sie es erneut.");
+    } finally {
+      setLoading(false);
     }
-    setDone(true);
   }
 
   return (
@@ -171,8 +177,20 @@ export default function RegisterPage() {
                 />
               </div>
 
-              <Button type="submit" disabled={loading} className="w-full h-10">
-                {loading ? "Wird gesendet…" : "Registrierung absenden"}
+              <Button
+                type="submit"
+                disabled={loading}
+                aria-busy={loading}
+                className="w-full h-10"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <span>Wird gesendet…</span>
+                  </>
+                ) : (
+                  "Registrierung absenden"
+                )}
               </Button>
             </form>
           )}
