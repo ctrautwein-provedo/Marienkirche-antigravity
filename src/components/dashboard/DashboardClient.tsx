@@ -11,6 +11,7 @@ import {
   HandHeart,
   Landmark,
   Leaf,
+  Loader2,
   MapPin,
   Music,
   Plus,
@@ -22,7 +23,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import {
   claimCouncilTaskAction,
   selfSignupWorshipAction,
@@ -59,56 +60,82 @@ export function DashboardClient({
   snapshot: DashboardSnapshot;
 }) {
   const router = useRouter();
+  const [isRefreshing, startTransition] = useTransition();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const isBusy = busyId !== null || isRefreshing;
 
   async function handleSignup(assignmentId: number) {
+    if (isBusy) return;
     setBusyId(`slot-${assignmentId}`);
     setToast(null);
     setError(null);
-    const res = await selfSignupWorshipAction(assignmentId);
-    setBusyId(null);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    try {
+      const res = await selfSignupWorshipAction(assignmentId);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setToast("Vielen Dank! Sie wurden für den Dienst eingetragen.");
+      startTransition(() => {
+        router.refresh();
+      });
+    } catch {
+      setError("Dienst konnte nicht übernommen werden.");
+    } finally {
+      setBusyId(null);
     }
-    setToast("Vielen Dank! Sie wurden für den Dienst eingetragen.");
-    router.refresh();
   }
 
   async function handleClaimKv(meetingId: number, task: "Protokollant" | "Andacht") {
+    if (isBusy) return;
     setBusyId(`kv-${task}`);
     setToast(null);
     setError(null);
-    const res = await claimCouncilTaskAction(meetingId, task);
-    setBusyId(null);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    try {
+      const res = await claimCouncilTaskAction(meetingId, task);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setToast(
+        task === "Protokollant"
+          ? "Sie wurden als Protokollant eingetragen."
+          : "Sie wurden für die Andacht eingetragen."
+      );
+      startTransition(() => {
+        router.refresh();
+      });
+    } catch {
+      setError("Aufgabe konnte nicht übernommen werden.");
+    } finally {
+      setBusyId(null);
     }
-    setToast(
-      task === "Protokollant"
-        ? "Sie wurden als Protokollant eingetragen."
-        : "Sie wurden für die Andacht eingetragen."
-    );
-    router.refresh();
   }
 
   async function handleToggleTicketDone(ticketId: number, isDone: boolean) {
+    if (isBusy) return;
     setBusyId(`ticket-${ticketId}`);
     setToast(null);
     setError(null);
-    const res = await updateTicketAction(ticketId, {
-      status: isDone ? "Open" : "Closed",
-    });
-    setBusyId(null);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    try {
+      const res = await updateTicketAction(ticketId, {
+        status: isDone ? "Open" : "Closed",
+      });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setToast(isDone ? "Aufgabe wieder geöffnet." : "Aufgabe als erledigt markiert.");
+      startTransition(() => {
+        router.refresh();
+      });
+    } catch {
+      setError("Aufgabenstatus konnte nicht aktualisiert werden.");
+    } finally {
+      setBusyId(null);
     }
-    setToast(isDone ? "Aufgabe wieder geöffnet." : "Aufgabe als erledigt markiert.");
-    router.refresh();
   }
 
   const nextWs = snapshot.nextWorship;
@@ -349,11 +376,19 @@ export function DashboardClient({
                     </div>
                     <Button
                       size="sm"
-                      disabled={busyId === `slot-${assignment.id}`}
+                      disabled={isBusy}
+                      aria-busy={busyId === `slot-${assignment.id}`}
                       onClick={() => handleSignup(assignment.id)}
                       className="shrink-0"
                     >
-                      {busyId === `slot-${assignment.id}` ? "…" : "Übernehmen"}
+                      {busyId === `slot-${assignment.id}` ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          <span>Wird eingetragen…</span>
+                        </>
+                      ) : (
+                        "Übernehmen"
+                      )}
                     </Button>
                   </div>
                 ))}
@@ -407,7 +442,7 @@ export function DashboardClient({
                       <div className="flex items-start gap-3 min-w-0">
                         <button
                           type="button"
-                          disabled={busyId === `ticket-${t.id}`}
+                          disabled={isBusy}
                           onClick={() => handleToggleTicketDone(t.id, isDone)}
                           aria-label={
                             isDone
@@ -420,7 +455,11 @@ export function DashboardClient({
                               : "bg-[var(--bg-surface)] border-[var(--border-strong)] hover:border-[var(--brand-primary)]"
                           }`}
                         >
-                          {isDone && <Check className="w-3.5 h-3.5" />}
+                          {busyId === `ticket-${t.id}` ? (
+                            <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                          ) : (
+                            isDone && <Check className="w-3.5 h-3.5" />
+                          )}
                         </button>
                         <Link href={`/tickets/${t.id}`} className="min-w-0 group">
                           <div
@@ -482,12 +521,20 @@ export function DashboardClient({
                   {!snapshot.nextCouncilMeeting.minuteTakerUserId && (
                     <Button
                       size="sm"
-                      disabled={busyId === "kv-Protokollant"}
+                      disabled={isBusy}
+                      aria-busy={busyId === "kv-Protokollant"}
                       onClick={() =>
                         handleClaimKv(snapshot.nextCouncilMeeting!.id, "Protokollant")
                       }
                     >
-                      Übernehmen
+                      {busyId === "kv-Protokollant" ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          <span>…</span>
+                        </>
+                      ) : (
+                        "Übernehmen"
+                      )}
                     </Button>
                   )}
                 </div>
@@ -504,12 +551,20 @@ export function DashboardClient({
                   {!snapshot.nextCouncilMeeting.devotionUserId && (
                     <Button
                       size="sm"
-                      disabled={busyId === "kv-Andacht"}
+                      disabled={isBusy}
+                      aria-busy={busyId === "kv-Andacht"}
                       onClick={() =>
                         handleClaimKv(snapshot.nextCouncilMeeting!.id, "Andacht")
                       }
                     >
-                      Übernehmen
+                      {busyId === "kv-Andacht" ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          <span>…</span>
+                        </>
+                      ) : (
+                        "Übernehmen"
+                      )}
                     </Button>
                   )}
                 </div>

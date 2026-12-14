@@ -82,18 +82,37 @@ function slugify(input: string): string {
 }
 
 export class SupabaseParishStore implements ParishStore {
+  private requestCache = new Map<string, Promise<unknown>>();
+
+  private cached<T>(key: string, loader: () => Promise<T>): Promise<T> {
+    const existing = this.requestCache.get(key) as Promise<T> | undefined;
+    if (existing) return existing;
+    const promise = loader().catch((err) => {
+      this.requestCache.delete(key);
+      throw err;
+    });
+    this.requestCache.set(key, promise);
+    return promise;
+  }
+
+  private clearRequestCache(): void {
+    this.requestCache.clear();
+  }
+
   private async client() {
-    return createSupabaseServerClient();
+    return this.cached("client", () => createSupabaseServerClient());
   }
 
   private async getActiveGroupIds(userId: string): Promise<Set<number>> {
-    const sb = await this.client();
-    const { data } = await sb
-      .from("group_memberships")
-      .select("group_id")
-      .eq("user_id", userId)
-      .eq("status", "Active");
-    return new Set((data ?? []).map((r) => Number(r.group_id)));
+    return this.cached(`activeGroupIds:${userId}`, async () => {
+      const sb = await this.client();
+      const { data } = await sb
+        .from("group_memberships")
+        .select("group_id")
+        .eq("user_id", userId)
+        .eq("status", "Active");
+      return new Set((data ?? []).map((r) => Number(r.group_id)));
+    });
   }
 
   private async isGroupLeader(groupId: number, user: CurrentUserContext): Promise<boolean> {
@@ -111,24 +130,26 @@ export class SupabaseParishStore implements ParishStore {
   }
 
   async getCurrentUser(): Promise<CurrentUserContext | null> {
-    const sb = await this.client();
-    const {
-      data: { user },
-    } = await sb.auth.getUser();
-    if (!user) return null;
+    return this.cached("currentUser", async () => {
+      const sb = await this.client();
+      const { data: claimsData } = await sb.auth.getClaims();
+      const userId =
+        typeof claimsData?.claims?.sub === "string" ? claimsData.claims.sub : null;
+      if (!userId) return null;
 
-    const { data: profileRow } = await sb
-      .from("profiles")
-      .select("*")
-      .eq("id", user.id)
-      .maybeSingle();
+      const { data: profileRow } = await sb
+        .from("profiles")
+        .select("*")
+        .eq("id", userId)
+        .maybeSingle();
 
-    if (!profileRow) return null;
-    const profile = mapProfile(profileRow);
-    if (!profile.isActive || profile.approvalStatus !== "Approved") {
-      return null;
-    }
-    return buildUserContext(profile);
+      if (!profileRow) return null;
+      const profile = mapProfile(profileRow);
+      if (!profile.isActive || profile.approvalStatus !== "Approved") {
+        return null;
+      }
+      return buildUserContext(profile);
+    });
   }
 
   async getProfileById(userId: string): Promise<UserProfile | null> {
@@ -138,14 +159,16 @@ export class SupabaseParishStore implements ParishStore {
   }
 
   async getApprovedProfiles(): Promise<UserProfile[]> {
-    const sb = await this.client();
-    const { data } = await sb
-      .from("profiles")
-      .select("*")
-      .eq("is_active", true)
-      .eq("approval_status", "Approved")
-      .order("display_name");
-    return (data ?? []).map(mapProfile);
+    return this.cached("approvedProfiles", async () => {
+      const sb = await this.client();
+      const { data } = await sb
+        .from("profiles")
+        .select("*")
+        .eq("is_active", true)
+        .eq("approval_status", "Approved")
+        .order("display_name");
+      return (data ?? []).map(mapProfile);
+    });
   }
 
   async getAllProfilesForAdmin(): Promise<UserProfile[]> {
@@ -165,13 +188,15 @@ export class SupabaseParishStore implements ParishStore {
   }
 
   async getPendingRegistrationsCount(): Promise<number> {
-    const sb = await this.client();
-    const { count } = await sb
-      .from("profiles")
-      .select("id", { count: "exact", head: true })
-      .eq("is_active", true)
-      .eq("approval_status", "Pending");
-    return count ?? 0;
+    return this.cached("pendingRegistrationsCount", async () => {
+      const sb = await this.client();
+      const { count } = await sb
+        .from("profiles")
+        .select("id", { count: "exact", head: true })
+        .eq("is_active", true)
+        .eq("approval_status", "Pending");
+      return count ?? 0;
+    });
   }
 
   async approveRegistration(targetUserId: string, approverUserId: string): Promise<void> {
@@ -241,15 +266,34 @@ export class SupabaseParishStore implements ParishStore {
 
   async getDashboardSnapshot(user: CurrentUserContext): Promise<DashboardSnapshot> {
     const today = new Date().toISOString().slice(0, 10);
-    const [services, occurrences, allGroups, wikiPages, tickets, unreadChatCount] =
-      await Promise.all([
-        this.getWorshipServices(),
-        this.getOccurrencesForUser(user, today, addDaysToDateOnly(today, 30)),
-        this.getAllGroups(),
-        this.getAccessibleWikiPages(user),
-        this.getTicketsForUser(user),
-        this.getTotalUnreadChatCount(user),
-      ]);
+    const rangeEnd = addDaysToDateOnly(today, 30);
+
+    const [
+      services,
+      calendarEvents,
+      allGroups,
+      wikiPages,
+      tickets,
+      activeGroupIds,
+      meetings,
+      pendingRegistrationsCount,
+    ] = await Promise.all([
+      this.getWorshipServices(),
+      this.getCalendarEventsForUser(user),
+      this.getAllGroups(),
+      this.getAccessibleWikiPages(user),
+      this.getTicketsForUser(user),
+      this.getActiveGroupIds(user.userId),
+      user.canAccessKirchenvorstand ? this.getCouncilMeetings(user) : Promise.resolve([]),
+      user.canApproveRegistrations ? this.getPendingRegistrationsCount() : Promise.resolve(0),
+    ]);
+
+    const occurrences = [
+      ...calendarEvents.flatMap((ev) => expandCalendarEvent(ev, today, rangeEnd)),
+      ...services
+        .map((ws) => occurrenceFromWorshipService(ws))
+        .filter((occ) => occ.occurrenceDate >= today && occ.occurrenceDate <= rangeEnd),
+    ].sort((a, b) => a.startLocal.localeCompare(b.startLocal));
 
     const upcomingServices = services.filter((s) => s.startLocal.slice(0, 10) >= today);
     const effective = upcomingServices.length > 0 ? upcomingServices : services;
@@ -263,13 +307,9 @@ export class SupabaseParishStore implements ParishStore {
       )
       .slice(0, 6);
 
-    const activeGroupIds = await this.getActiveGroupIds(user.userId);
     const myGroups = allGroups.filter((g) => activeGroupIds.has(g.id));
     const buffetPages = wikiPages.filter((p) => p.enableBuffetList);
 
-    const meetings = user.canAccessKirchenvorstand
-      ? await this.getCouncilMeetings(user)
-      : [];
     const nextCouncilMeeting =
       meetings
         .filter((m) => m.startLocal.slice(0, 10) >= today)
@@ -289,10 +329,6 @@ export class SupabaseParishStore implements ParishStore {
       (t) => t.createdByUserId === user.userId
     );
 
-    const pendingRegistrationsCount = user.canApproveRegistrations
-      ? await this.getPendingRegistrationsCount()
-      : 0;
-
     return {
       nextWorship,
       openSlots,
@@ -303,53 +339,55 @@ export class SupabaseParishStore implements ParishStore {
       assignedTickets,
       createdTickets,
       pendingRegistrationsCount,
-      unreadChatCount,
+      unreadChatCount: 0,
     };
   }
 
   async getWorshipServices(): Promise<WorshipService[]> {
-    const sb = await this.client();
-    const { data: rows } = await sb
-      .from("worship_services")
-      .select(
-        `*, service_assignments(*, assigned_user:profiles!service_assignments_assigned_user_id_fkey(display_name), assigned_group:parish_groups!service_assignments_assigned_group_id_fkey(name))`
-      )
-      .order("start_local");
+    return this.cached("worshipServices", async () => {
+      const sb = await this.client();
+      const { data: rows } = await sb
+        .from("worship_services")
+        .select(
+          `*, service_assignments(*, assigned_user:profiles!service_assignments_assigned_user_id_fkey(display_name), assigned_group:parish_groups!service_assignments_assigned_group_id_fkey(name))`
+        )
+        .order("start_local");
 
-    return (rows ?? []).map((r) => ({
-      id: Number(r.id),
-      title: String(r.title),
-      liturgicalDay: r.liturgical_day ?? null,
-      startLocal: String(r.start_local).replace(" ", "T"),
-      endLocal: String(r.end_local).replace(" ", "T"),
-      location: String(r.location),
-      hasCommunion: Boolean(r.has_communion),
-      hasBaptism: Boolean(r.has_baptism),
-      isFamilyService: Boolean(r.is_family_service),
-      hasChurchCoffee: Boolean(r.has_church_coffee),
-      specialFeatures: r.special_features ?? null,
-      offeringPurpose: r.offering_purpose ?? null,
-      internalNotes: r.internal_notes ?? null,
-      assignments: Array.isArray(r.service_assignments)
-        ? r.service_assignments.map(
-            (a: Record<string, unknown>): ServiceAssignment => ({
-              id: Number(a.id),
-              worshipServiceId: Number(a.worship_service_id),
-              roleType: a.role_type as ServiceAssignment["roleType"],
-              customRoleTitle: (a.custom_role_title as string | null) ?? null,
-              assignedUserId: (a.assigned_user_id as string | null) ?? null,
-              assignedUserDisplayName:
-                (a.assigned_user as { display_name?: string } | null)?.display_name ?? null,
-              assignedGroupId: a.assigned_group_id ? Number(a.assigned_group_id) : null,
-              assignedGroupName:
-                (a.assigned_group as { name?: string } | null)?.name ?? null,
-              allowSelfSignup: Boolean(a.allow_self_signup),
-              status: a.status as ServiceAssignment["status"],
-              notes: (a.notes as string | null) ?? null,
-            })
-          )
-        : [],
-    }));
+      return (rows ?? []).map((r) => ({
+        id: Number(r.id),
+        title: String(r.title),
+        liturgicalDay: r.liturgical_day ?? null,
+        startLocal: String(r.start_local).replace(" ", "T"),
+        endLocal: String(r.end_local).replace(" ", "T"),
+        location: String(r.location),
+        hasCommunion: Boolean(r.has_communion),
+        hasBaptism: Boolean(r.has_baptism),
+        isFamilyService: Boolean(r.is_family_service),
+        hasChurchCoffee: Boolean(r.has_church_coffee),
+        specialFeatures: r.special_features ?? null,
+        offeringPurpose: r.offering_purpose ?? null,
+        internalNotes: r.internal_notes ?? null,
+        assignments: Array.isArray(r.service_assignments)
+          ? r.service_assignments.map(
+              (a: Record<string, unknown>): ServiceAssignment => ({
+                id: Number(a.id),
+                worshipServiceId: Number(a.worship_service_id),
+                roleType: a.role_type as ServiceAssignment["roleType"],
+                customRoleTitle: (a.custom_role_title as string | null) ?? null,
+                assignedUserId: (a.assigned_user_id as string | null) ?? null,
+                assignedUserDisplayName:
+                  (a.assigned_user as { display_name?: string } | null)?.display_name ?? null,
+                assignedGroupId: a.assigned_group_id ? Number(a.assigned_group_id) : null,
+                assignedGroupName:
+                  (a.assigned_group as { name?: string } | null)?.name ?? null,
+                allowSelfSignup: Boolean(a.allow_self_signup),
+                status: a.status as ServiceAssignment["status"],
+                notes: (a.notes as string | null) ?? null,
+              })
+            )
+          : [],
+      }));
+    });
   }
 
   async saveWorshipService(
@@ -409,6 +447,7 @@ export class SupabaseParishStore implements ParishStore {
       if (error) throw new Error(error.message);
     }
 
+    this.clearRequestCache();
     const all = await this.getWorshipServices();
     return all.find((s) => s.id === serviceId)!;
   }
@@ -458,48 +497,52 @@ export class SupabaseParishStore implements ParishStore {
   }
 
   async getCalendarEventsForUser(user: CurrentUserContext): Promise<CalendarEvent[]> {
-    const sb = await this.client();
-    const activeGroupIds = await this.getActiveGroupIds(user.userId);
-    const { data } = await sb
-      .from("calendar_events")
-      .select("*, group:parish_groups(name), rsvps:event_rsvps(*, user:profiles(display_name))")
-      .order("start_local");
+    return this.cached(`calendarEvents:${user.userId}`, async () => {
+      const sb = await this.client();
+      const [activeGroupIds, { data }] = await Promise.all([
+        this.getActiveGroupIds(user.userId),
+        sb
+          .from("calendar_events")
+          .select("*, group:parish_groups(name), rsvps:event_rsvps(*, user:profiles(display_name))")
+          .order("start_local"),
+      ]);
 
-    return (data ?? [])
-      .filter(
-        (ev) =>
-          user.isAdmin ||
-          ev.is_public_to_parish ||
-          (ev.group_id != null && activeGroupIds.has(Number(ev.group_id)))
-      )
-      .map((ev) => ({
-        id: Number(ev.id),
-        title: String(ev.title),
-        description: ev.description ?? null,
-        location: ev.location ?? null,
-        startLocal: String(ev.start_local).replace(" ", "T"),
-        endLocal: String(ev.end_local).replace(" ", "T"),
-        allDay: Boolean(ev.all_day),
-        category: ev.category as CalendarEvent["category"],
-        groupId: ev.group_id ? Number(ev.group_id) : null,
-        groupName: (ev.group as { name?: string } | null)?.name ?? null,
-        isPublicToParish: Boolean(ev.is_public_to_parish),
-        recurrencePattern: ev.recurrence_pattern as CalendarEvent["recurrencePattern"],
-        recurrenceUntil: ev.recurrence_until ?? null,
-        cancelledDates: Array.isArray(ev.cancelled_dates) ? ev.cancelled_dates : [],
-        createdByUserId: ev.created_by_user_id ?? null,
-        rsvps: Array.isArray(ev.rsvps)
-          ? ev.rsvps.map((r: Record<string, unknown>) => ({
-              id: Number(r.id),
-              calendarEventId: Number(r.calendar_event_id),
-              occurrenceDate: String(r.occurrence_date),
-              userId: String(r.user_id),
-              userDisplayName:
-                (r.user as { display_name?: string } | null)?.display_name ?? undefined,
-              status: r.status as RsvpStatus,
-            }))
-          : [],
-      }));
+      return (data ?? [])
+        .filter(
+          (ev) =>
+            user.isAdmin ||
+            ev.is_public_to_parish ||
+            (ev.group_id != null && activeGroupIds.has(Number(ev.group_id)))
+        )
+        .map((ev) => ({
+          id: Number(ev.id),
+          title: String(ev.title),
+          description: ev.description ?? null,
+          location: ev.location ?? null,
+          startLocal: String(ev.start_local).replace(" ", "T"),
+          endLocal: String(ev.end_local).replace(" ", "T"),
+          allDay: Boolean(ev.all_day),
+          category: ev.category as CalendarEvent["category"],
+          groupId: ev.group_id ? Number(ev.group_id) : null,
+          groupName: (ev.group as { name?: string } | null)?.name ?? null,
+          isPublicToParish: Boolean(ev.is_public_to_parish),
+          recurrencePattern: ev.recurrence_pattern as CalendarEvent["recurrencePattern"],
+          recurrenceUntil: ev.recurrence_until ?? null,
+          cancelledDates: Array.isArray(ev.cancelled_dates) ? ev.cancelled_dates : [],
+          createdByUserId: ev.created_by_user_id ?? null,
+          rsvps: Array.isArray(ev.rsvps)
+            ? ev.rsvps.map((r: Record<string, unknown>) => ({
+                id: Number(r.id),
+                calendarEventId: Number(r.calendar_event_id),
+                occurrenceDate: String(r.occurrence_date),
+                userId: String(r.user_id),
+                userDisplayName:
+                  (r.user as { display_name?: string } | null)?.display_name ?? undefined,
+                status: r.status as RsvpStatus,
+              }))
+            : [],
+        }));
+    });
   }
 
   async getOccurrencesForUser(
@@ -508,8 +551,16 @@ export class SupabaseParishStore implements ParishStore {
     rangeEnd: string,
     filter?: { includeWorship?: boolean; onlyMyGroups?: boolean; category?: string }
   ) {
-    const activeGroupIds = await this.getActiveGroupIds(user.userId);
-    const events = await this.getCalendarEventsForUser(user);
+    const includeWorship =
+      filter?.includeWorship !== false &&
+      !filter?.onlyMyGroups &&
+      (!filter?.category || filter.category === "all" || filter.category === "Gottesdienst");
+
+    const [activeGroupIds, events, services] = await Promise.all([
+      this.getActiveGroupIds(user.userId),
+      this.getCalendarEventsForUser(user),
+      includeWorship ? this.getWorshipServices() : Promise.resolve([]),
+    ]);
     const occurrences = [];
 
     for (const ev of events) {
@@ -522,18 +573,10 @@ export class SupabaseParishStore implements ParishStore {
       occurrences.push(...expandCalendarEvent(ev, rangeStart, rangeEnd));
     }
 
-    const includeWorship = filter?.includeWorship !== false;
-    if (
-      includeWorship &&
-      !filter?.onlyMyGroups &&
-      (!filter?.category || filter.category === "all" || filter.category === "Gottesdienst")
-    ) {
-      const services = await this.getWorshipServices();
-      for (const ws of services) {
-        const occ = occurrenceFromWorshipService(ws);
-        if (occ.occurrenceDate >= rangeStart && occ.occurrenceDate <= rangeEnd) {
-          occurrences.push(occ);
-        }
+    for (const ws of services) {
+      const occ = occurrenceFromWorshipService(ws);
+      if (occ.occurrenceDate >= rangeStart && occ.occurrenceDate <= rangeEnd) {
+        occurrences.push(occ);
       }
     }
 
@@ -578,6 +621,7 @@ export class SupabaseParishStore implements ParishStore {
       if (error || !data) throw new Error(error?.message || "Fehler beim Speichern.");
       eventId = Number(data.id);
     }
+    this.clearRequestCache();
     const events = await this.getCalendarEventsForUser(user);
     return events.find((e) => e.id === eventId)!;
   }
@@ -640,35 +684,37 @@ export class SupabaseParishStore implements ParishStore {
   }
 
   async getAllGroups(): Promise<ParishGroupWithMembers[]> {
-    const sb = await this.client();
-    const { data } = await sb
-      .from("parish_groups")
-      .select("*, group_memberships(*, user:profiles(display_name, email))")
-      .order("name");
+    return this.cached("allGroups", async () => {
+      const sb = await this.client();
+      const { data } = await sb
+        .from("parish_groups")
+        .select("*, group_memberships(*, user:profiles(display_name, email))")
+        .order("name");
 
-    return (data ?? []).map((g) => ({
-      id: Number(g.id),
-      name: String(g.name),
-      description: String(g.description ?? ""),
-      category: g.category as ParishGroupWithMembers["category"],
-      joinMode: g.join_mode as ParishGroupWithMembers["joinMode"],
-      regularScheduleText: g.regular_schedule_text ?? null,
-      meetingPlace: g.meeting_place ?? null,
-      createdAt: String(g.created_at),
-      memberships: Array.isArray(g.group_memberships)
-        ? g.group_memberships.map((m: Record<string, unknown>) => ({
-            id: Number(m.id),
-            groupId: Number(m.group_id),
-            userId: String(m.user_id),
-            userDisplayName:
-              (m.user as { display_name?: string } | null)?.display_name ?? "Mitglied",
-            userEmail: (m.user as { email?: string } | null)?.email ?? "",
-            role: m.role as GroupMemberRole,
-            status: m.status as "Active" | "Pending",
-            joinedAt: String(m.joined_at),
-          }))
-        : [],
-    }));
+      return (data ?? []).map((g) => ({
+        id: Number(g.id),
+        name: String(g.name),
+        description: String(g.description ?? ""),
+        category: g.category as ParishGroupWithMembers["category"],
+        joinMode: g.join_mode as ParishGroupWithMembers["joinMode"],
+        regularScheduleText: g.regular_schedule_text ?? null,
+        meetingPlace: g.meeting_place ?? null,
+        createdAt: String(g.created_at),
+        memberships: Array.isArray(g.group_memberships)
+          ? g.group_memberships.map((m: Record<string, unknown>) => ({
+              id: Number(m.id),
+              groupId: Number(m.group_id),
+              userId: String(m.user_id),
+              userDisplayName:
+                (m.user as { display_name?: string } | null)?.display_name ?? "Mitglied",
+              userEmail: (m.user as { email?: string } | null)?.email ?? "",
+              role: m.role as GroupMemberRole,
+              status: m.status as "Active" | "Pending",
+              joinedAt: String(m.joined_at),
+            }))
+          : [],
+      }));
+    });
   }
 
   async getGroupById(groupId: number): Promise<ParishGroupWithMembers | null> {
@@ -711,6 +757,7 @@ export class SupabaseParishStore implements ParishStore {
       is_direct_message: false,
     });
 
+    this.clearRequestCache();
     return (await this.getGroupById(Number(grp.id)))!;
   }
 
@@ -812,53 +859,57 @@ export class SupabaseParishStore implements ParishStore {
   }
 
   async getAccessibleWikiPages(user: CurrentUserContext): Promise<WikiPage[]> {
-    const sb = await this.client();
-    const activeGroupIds = await this.getActiveGroupIds(user.userId);
-    const { data } = await sb
-      .from("wiki_pages")
-      .select(
-        "*, group:parish_groups(name), updated_by:profiles(display_name), wiki_buffet_items(*, claimed_by:profiles(display_name))"
-      )
-      .order("enable_buffet_list", { ascending: false })
-      .order("title");
+    return this.cached(`accessibleWikiPages:${user.userId}`, async () => {
+      const sb = await this.client();
+      const [activeGroupIds, { data }] = await Promise.all([
+        this.getActiveGroupIds(user.userId),
+        sb
+          .from("wiki_pages")
+          .select(
+            "*, group:parish_groups(name), updated_by:profiles(display_name), wiki_buffet_items(*, claimed_by:profiles(display_name))"
+          )
+          .order("enable_buffet_list", { ascending: false })
+          .order("title"),
+      ]);
 
-    return (data ?? [])
-      .map(
-        (p): WikiPage => ({
-          id: Number(p.id),
-          slug: String(p.slug),
-          title: String(p.title),
-          category: String(p.category),
-          markdownContent: String(p.markdown_content ?? ""),
-          groupId: p.group_id ? Number(p.group_id) : null,
-          groupName: (p.group as { name?: string } | null)?.name ?? null,
-          isKirchenvorstandOnly: Boolean(p.is_kirchenvorstand_only),
-          enableBuffetList: Boolean(p.enable_buffet_list),
-          buffetTitle: p.buffet_title ?? null,
-          updatedAt: String(p.updated_at),
-          updatedByUserId: p.updated_by_user_id ?? null,
-          updatedByDisplayName:
-            (p.updated_by as { display_name?: string } | null)?.display_name ?? null,
-          buffetItems: Array.isArray(p.wiki_buffet_items)
-            ? p.wiki_buffet_items
-                .map((b: Record<string, unknown>) => ({
-                  id: Number(b.id),
-                  wikiPageId: Number(b.wiki_page_id),
-                  itemName: String(b.item_name),
-                  neededCount: Number(b.needed_count ?? 1),
-                  claimedByUserId: (b.claimed_by_user_id as string | null) ?? null,
-                  claimedByDisplayName:
-                    (b.claimed_by_display_name as string | null) ??
-                    (b.claimed_by as { display_name?: string } | null)?.display_name ??
-                    null,
-                  dietaryOrHelperNote: (b.dietary_or_helper_note as string | null) ?? null,
-                  sortOrder: Number(b.sort_order ?? 0),
-                }))
-                .sort((a: { sortOrder: number; id: number }, b: { sortOrder: number; id: number }) => a.sortOrder - b.sortOrder || a.id - b.id)
-            : [],
-        })
-      )
-      .filter((p) => canViewWikiPage(p, user, activeGroupIds));
+      return (data ?? [])
+        .map(
+          (p): WikiPage => ({
+            id: Number(p.id),
+            slug: String(p.slug),
+            title: String(p.title),
+            category: String(p.category),
+            markdownContent: String(p.markdown_content ?? ""),
+            groupId: p.group_id ? Number(p.group_id) : null,
+            groupName: (p.group as { name?: string } | null)?.name ?? null,
+            isKirchenvorstandOnly: Boolean(p.is_kirchenvorstand_only),
+            enableBuffetList: Boolean(p.enable_buffet_list),
+            buffetTitle: p.buffet_title ?? null,
+            updatedAt: String(p.updated_at),
+            updatedByUserId: p.updated_by_user_id ?? null,
+            updatedByDisplayName:
+              (p.updated_by as { display_name?: string } | null)?.display_name ?? null,
+            buffetItems: Array.isArray(p.wiki_buffet_items)
+              ? p.wiki_buffet_items
+                  .map((b: Record<string, unknown>) => ({
+                    id: Number(b.id),
+                    wikiPageId: Number(b.wiki_page_id),
+                    itemName: String(b.item_name),
+                    neededCount: Number(b.needed_count ?? 1),
+                    claimedByUserId: (b.claimed_by_user_id as string | null) ?? null,
+                    claimedByDisplayName:
+                      (b.claimed_by_display_name as string | null) ??
+                      (b.claimed_by as { display_name?: string } | null)?.display_name ??
+                      null,
+                    dietaryOrHelperNote: (b.dietary_or_helper_note as string | null) ?? null,
+                    sortOrder: Number(b.sort_order ?? 0),
+                  }))
+                  .sort((a: { sortOrder: number; id: number }, b: { sortOrder: number; id: number }) => a.sortOrder - b.sortOrder || a.id - b.id)
+              : [],
+          })
+        )
+        .filter((p) => canViewWikiPage(p, user, activeGroupIds));
+    });
   }
 
   async getWikiPageBySlug(slug: string, user: CurrentUserContext): Promise<WikiPage | null> {
@@ -961,6 +1012,7 @@ export class SupabaseParishStore implements ParishStore {
       edited_by_user_id: user.userId,
     });
 
+    this.clearRequestCache();
     return (await this.getWikiPageBySlug(slug, user))!;
   }
 
@@ -1014,85 +1066,136 @@ export class SupabaseParishStore implements ParishStore {
   }
 
   async getChatChannelsForUser(user: CurrentUserContext): Promise<ChatChannelSummary[]> {
-    const sb = await this.client();
-    const activeGroupIds = await this.getActiveGroupIds(user.userId);
-    const { data: channels } = await sb.from("chat_channels").select("*").order("name");
-    const visible = (channels ?? [])
-      .map(
-        (c): ChatChannel => ({
-          id: Number(c.id),
-          slug: String(c.slug),
-          name: String(c.name),
-          topic: c.topic ?? null,
-          groupId: c.group_id ? Number(c.group_id) : null,
-          isDirectMessage: Boolean(c.is_direct_message),
-          participantOneId: c.participant_one_id ?? null,
-          participantTwoId: c.participant_two_id ?? null,
-          createdAt: String(c.created_at),
-        })
-      )
-      .filter((c) => canAccessChatChannel(c, user, activeGroupIds));
-
-    const { data: receipts } = await sb
-      .from("chat_read_receipts")
-      .select("channel_id, last_read_at")
-      .eq("user_id", user.userId);
-    const receiptMap = new Map(
-      (receipts ?? []).map((r) => [Number(r.channel_id), String(r.last_read_at)])
-    );
-
-    const { data: profiles } = await sb.from("profiles").select("id, display_name");
-    const nameMap = new Map((profiles ?? []).map((p) => [String(p.id), String(p.display_name)]));
-
-    const summaries: ChatChannelSummary[] = [];
-    for (const ch of visible) {
-      const lastRead = receiptMap.get(ch.id) ?? "1970-01-01T00:00:00Z";
-      const { count } = await sb
-        .from("chat_messages")
-        .select("id", { count: "exact", head: true })
-        .eq("channel_id", ch.id)
-        .gt("sent_at", lastRead)
-        .neq("sender_user_id", user.userId);
-
-      const { data: lastMsgRows } = await sb
-        .from("chat_messages")
-        .select("*, sender:profiles(display_name)")
-        .eq("channel_id", ch.id)
-        .order("sent_at", { ascending: false })
-        .limit(1);
-
-      const lm = lastMsgRows?.[0];
-      let displayTitle = ch.name;
-      if (ch.isDirectMessage) {
-        const partnerId =
-          ch.participantOneId === user.userId ? ch.participantTwoId : ch.participantOneId;
-        displayTitle = (partnerId && nameMap.get(partnerId)) || "Direktnachricht";
+    return this.cached(`chatChannels:${user.userId}`, async () => {
+      const sb = await this.client();
+      const { data: rpcRows, error: rpcError } = await sb.rpc("get_chat_channel_summaries");
+      if (!rpcError && Array.isArray(rpcRows)) {
+        return rpcRows.map((row: Record<string, unknown>): ChatChannelSummary => {
+          const isDirectMessage = Boolean(row.is_direct_message);
+          const channel: ChatChannel = {
+            id: Number(row.id),
+            slug: String(row.slug),
+            name: String(row.name),
+            topic: (row.topic as string | null) ?? null,
+            groupId: row.group_id != null ? Number(row.group_id) : null,
+            isDirectMessage,
+            participantOneId: (row.participant_one_id as string | null) ?? null,
+            participantTwoId: (row.participant_two_id as string | null) ?? null,
+            createdAt: String(row.created_at),
+          };
+          const displayTitle = isDirectMessage
+            ? (row.partner_display_name as string | null) || "Direktnachricht"
+            : channel.name;
+          return {
+            channel,
+            displayTitle,
+            unreadCount: Number(row.unread_count ?? 0),
+            lastMessage:
+              row.last_message_id != null
+                ? {
+                    id: Number(row.last_message_id),
+                    channelId: channel.id,
+                    senderUserId: String(row.last_message_sender_user_id),
+                    senderDisplayName: String(
+                      row.last_message_sender_display_name ?? "Mitglied"
+                    ),
+                    content: String(row.last_message_content ?? ""),
+                    sentAt: String(row.last_message_sent_at),
+                  }
+                : null,
+          };
+        });
       }
 
-      summaries.push({
-        channel: ch,
-        displayTitle,
-        unreadCount: count ?? 0,
-        lastMessage: lm
-          ? {
-              id: Number(lm.id),
-              channelId: Number(lm.channel_id),
-              senderUserId: String(lm.sender_user_id),
-              senderDisplayName:
-                (lm.sender as { display_name?: string } | null)?.display_name ?? "Mitglied",
-              content: String(lm.content),
-              sentAt: String(lm.sent_at),
-            }
-          : null,
-      });
-    }
+      const [activeGroupIds, { data: channels }, { data: receipts }, { data: profiles }] =
+        await Promise.all([
+          this.getActiveGroupIds(user.userId),
+          sb.from("chat_channels").select("*").order("name"),
+          sb
+            .from("chat_read_receipts")
+            .select("channel_id, last_read_at")
+            .eq("user_id", user.userId),
+          sb.from("profiles").select("id, display_name"),
+        ]);
 
-    return summaries;
+      const visible = (channels ?? [])
+        .map(
+          (c): ChatChannel => ({
+            id: Number(c.id),
+            slug: String(c.slug),
+            name: String(c.name),
+            topic: c.topic ?? null,
+            groupId: c.group_id ? Number(c.group_id) : null,
+            isDirectMessage: Boolean(c.is_direct_message),
+            participantOneId: c.participant_one_id ?? null,
+            participantTwoId: c.participant_two_id ?? null,
+            createdAt: String(c.created_at),
+          })
+        )
+        .filter((c) => canAccessChatChannel(c, user, activeGroupIds));
+
+      const receiptMap = new Map(
+        (receipts ?? []).map((r) => [Number(r.channel_id), String(r.last_read_at)])
+      );
+      const nameMap = new Map((profiles ?? []).map((p) => [String(p.id), String(p.display_name)]));
+
+      return Promise.all(
+        visible.map(async (ch): Promise<ChatChannelSummary> => {
+          const lastRead = receiptMap.get(ch.id) ?? "1970-01-01T00:00:00Z";
+          const [{ count }, { data: lastMsgRows }] = await Promise.all([
+            sb
+              .from("chat_messages")
+              .select("id", { count: "exact", head: true })
+              .eq("channel_id", ch.id)
+              .gt("sent_at", lastRead)
+              .neq("sender_user_id", user.userId),
+            sb
+              .from("chat_messages")
+              .select("*, sender:profiles(display_name)")
+              .eq("channel_id", ch.id)
+              .order("sent_at", { ascending: false })
+              .limit(1),
+          ]);
+
+          const lm = lastMsgRows?.[0];
+          let displayTitle = ch.name;
+          if (ch.isDirectMessage) {
+            const partnerId =
+              ch.participantOneId === user.userId ? ch.participantTwoId : ch.participantOneId;
+            displayTitle = (partnerId && nameMap.get(partnerId)) || "Direktnachricht";
+          }
+
+          return {
+            channel: ch,
+            displayTitle,
+            unreadCount: count ?? 0,
+            lastMessage: lm
+              ? {
+                  id: Number(lm.id),
+                  channelId: Number(lm.channel_id),
+                  senderUserId: String(lm.sender_user_id),
+                  senderDisplayName:
+                    (lm.sender as { display_name?: string } | null)?.display_name ?? "Mitglied",
+                  content: String(lm.content),
+                  sentAt: String(lm.sent_at),
+                }
+              : null,
+          };
+        })
+      );
+    });
   }
 
   async getTotalUnreadChatCount(user: CurrentUserContext): Promise<number> {
-    const channels = await this.getChatChannelsForUser(user);
-    return channels.reduce((sum, c) => sum + c.unreadCount, 0);
+    return this.cached(`totalUnreadChatCount:${user.userId}`, async () => {
+      const sb = await this.client();
+      const { data, error } = await sb.rpc("get_total_unread_chat_count");
+      if (!error && typeof data === "number") {
+        return data;
+      }
+      const channels = await this.getChatChannelsForUser(user);
+      return channels.reduce((sum, c) => sum + c.unreadCount, 0);
+    });
   }
 
   async getChatMessages(channelId: number, _user: CurrentUserContext): Promise<ChatMessage[]> {
@@ -1204,74 +1307,78 @@ export class SupabaseParishStore implements ParishStore {
   }
 
   async getTicketsForUser(user: CurrentUserContext): Promise<SupportTicket[]> {
-    const sb = await this.client();
-    const activeGroupIds = await this.getActiveGroupIds(user.userId);
-    const { data } = await sb
-      .from("support_tickets")
-      .select(
-        `*, created_by:profiles!support_tickets_created_by_user_id_fkey(display_name),
-         assigned_to:profiles!support_tickets_assigned_to_user_id_fkey(display_name),
-         assigned_group:parish_groups(name),
-         comments:ticket_comments(*, author:profiles(display_name)),
-         checklist:ticket_checklist_items(*, completed_by:profiles(display_name))`
-      )
-      .order("updated_at", { ascending: false });
+    return this.cached(`tickets:${user.userId}`, async () => {
+      const sb = await this.client();
+      const [activeGroupIds, { data }] = await Promise.all([
+        this.getActiveGroupIds(user.userId),
+        sb
+          .from("support_tickets")
+          .select(
+            `*, created_by:profiles!support_tickets_created_by_user_id_fkey(display_name),
+             assigned_to:profiles!support_tickets_assigned_to_user_id_fkey(display_name),
+             assigned_group:parish_groups(name),
+             comments:ticket_comments(*, author:profiles(display_name)),
+             checklist:ticket_checklist_items(*, completed_by:profiles(display_name))`
+          )
+          .order("updated_at", { ascending: false }),
+      ]);
 
-    return (data ?? [])
-      .map(
-        (t): SupportTicket => ({
-          id: Number(t.id),
-          type: t.type as SupportTicket["type"],
-          priority: t.priority as TicketPriority,
-          status: t.status as TicketStatus,
-          title: String(t.title),
-          description: String(t.description ?? ""),
-          adminNotes: t.admin_notes ?? null,
-          affectedArea: t.affected_area ?? null,
-          createdByUserId: String(t.created_by_user_id),
-          createdByDisplayName:
-            (t.created_by as { display_name?: string } | null)?.display_name ?? "Mitglied",
-          assignedToUserId: t.assigned_to_user_id ?? null,
-          assignedToDisplayName:
-            (t.assigned_to as { display_name?: string } | null)?.display_name ?? null,
-          assignedToGroupId: t.assigned_to_group_id ? Number(t.assigned_to_group_id) : null,
-          assignedToGroupName:
-            (t.assigned_group as { name?: string } | null)?.name ?? null,
-          dueDate: t.due_date ?? null,
-          isPrivate: Boolean(t.is_private),
-          photoPath: t.photo_path ?? null,
-          createdAt: String(t.created_at),
-          updatedAt: String(t.updated_at),
-          closedAt: t.closed_at ?? null,
-          comments: Array.isArray(t.comments)
-            ? t.comments.map((c: Record<string, unknown>) => ({
-                id: Number(c.id),
-                ticketId: Number(c.ticket_id),
-                parentCommentId: c.parent_comment_id ? Number(c.parent_comment_id) : null,
-                authorUserId: String(c.author_user_id),
-                authorDisplayName:
-                  (c.author as { display_name?: string } | null)?.display_name ?? "Mitglied",
-                content: String(c.content),
-                isAdminAuthor: Boolean(c.is_admin_author),
-                createdAt: String(c.created_at),
-              }))
-            : [],
-          checklistItems: Array.isArray(t.checklist)
-            ? t.checklist.map((i: Record<string, unknown>) => ({
-                id: Number(i.id),
-                ticketId: Number(i.ticket_id),
-                title: String(i.title),
-                isDone: Boolean(i.is_done),
-                sortOrder: Number(i.sort_order ?? 0),
-                completedByUserId: (i.completed_by_user_id as string | null) ?? null,
-                completedByDisplayName:
-                  (i.completed_by as { display_name?: string } | null)?.display_name ?? null,
-                completedAt: (i.completed_at as string | null) ?? null,
-              }))
-            : [],
-        })
-      )
-      .filter((t) => canViewTicket(t, user, activeGroupIds));
+      return (data ?? [])
+        .map(
+          (t): SupportTicket => ({
+            id: Number(t.id),
+            type: t.type as SupportTicket["type"],
+            priority: t.priority as TicketPriority,
+            status: t.status as TicketStatus,
+            title: String(t.title),
+            description: String(t.description ?? ""),
+            adminNotes: t.admin_notes ?? null,
+            affectedArea: t.affected_area ?? null,
+            createdByUserId: String(t.created_by_user_id),
+            createdByDisplayName:
+              (t.created_by as { display_name?: string } | null)?.display_name ?? "Mitglied",
+            assignedToUserId: t.assigned_to_user_id ?? null,
+            assignedToDisplayName:
+              (t.assigned_to as { display_name?: string } | null)?.display_name ?? null,
+            assignedToGroupId: t.assigned_to_group_id ? Number(t.assigned_to_group_id) : null,
+            assignedToGroupName:
+              (t.assigned_group as { name?: string } | null)?.name ?? null,
+            dueDate: t.due_date ?? null,
+            isPrivate: Boolean(t.is_private),
+            photoPath: t.photo_path ?? null,
+            createdAt: String(t.created_at),
+            updatedAt: String(t.updated_at),
+            closedAt: t.closed_at ?? null,
+            comments: Array.isArray(t.comments)
+              ? t.comments.map((c: Record<string, unknown>) => ({
+                  id: Number(c.id),
+                  ticketId: Number(c.ticket_id),
+                  parentCommentId: c.parent_comment_id ? Number(c.parent_comment_id) : null,
+                  authorUserId: String(c.author_user_id),
+                  authorDisplayName:
+                    (c.author as { display_name?: string } | null)?.display_name ?? "Mitglied",
+                  content: String(c.content),
+                  isAdminAuthor: Boolean(c.is_admin_author),
+                  createdAt: String(c.created_at),
+                }))
+              : [],
+            checklistItems: Array.isArray(t.checklist)
+              ? t.checklist.map((i: Record<string, unknown>) => ({
+                  id: Number(i.id),
+                  ticketId: Number(i.ticket_id),
+                  title: String(i.title),
+                  isDone: Boolean(i.is_done),
+                  sortOrder: Number(i.sort_order ?? 0),
+                  completedByUserId: (i.completed_by_user_id as string | null) ?? null,
+                  completedByDisplayName:
+                    (i.completed_by as { display_name?: string } | null)?.display_name ?? null,
+                  completedAt: (i.completed_at as string | null) ?? null,
+                }))
+              : [],
+          })
+        )
+        .filter((t) => canViewTicket(t, user, activeGroupIds));
+    });
   }
 
   async getTicketById(ticketId: number, user: CurrentUserContext): Promise<SupportTicket | null> {
@@ -1312,6 +1419,7 @@ export class SupabaseParishStore implements ParishStore {
       .single();
 
     if (error || !data) throw new Error(error?.message || "Fehler beim Anlegen.");
+    this.clearRequestCache();
     return (await this.getTicketById(Number(data.id), user))!;
   }
 
@@ -1437,53 +1545,55 @@ export class SupabaseParishStore implements ParishStore {
     if (!user.canAccessKirchenvorstand) {
       throw new Error("Nur für den Kirchenvorstand zugänglich.");
     }
-    const sb = await this.client();
-    const { data } = await sb
-      .from("council_meetings")
-      .select(
-        `*, minute_taker:profiles!council_meetings_minute_taker_user_id_fkey(display_name),
-         devotion:profiles!council_meetings_devotion_user_id_fkey(display_name),
-         revisions:council_protocol_revisions(*, edited_by:profiles(display_name))`
-      )
-      .order("start_local", { ascending: false });
+    return this.cached(`councilMeetings:${user.userId}`, async () => {
+      const sb = await this.client();
+      const { data } = await sb
+        .from("council_meetings")
+        .select(
+          `*, minute_taker:profiles!council_meetings_minute_taker_user_id_fkey(display_name),
+           devotion:profiles!council_meetings_devotion_user_id_fkey(display_name),
+           revisions:council_protocol_revisions(*, edited_by:profiles(display_name))`
+        )
+        .order("start_local", { ascending: false });
 
-    return (data ?? []).map((m) => ({
-      id: Number(m.id),
-      title: String(m.title),
-      startLocal: String(m.start_local).replace(" ", "T"),
-      endLocal: String(m.end_local).replace(" ", "T"),
-      location: String(m.location),
-      agendaMarkdown: m.agenda_markdown ?? null,
-      notes: m.notes ?? null,
-      minuteTakerUserId: m.minute_taker_user_id ?? null,
-      minuteTakerDisplayName:
-        (m.minute_taker as { display_name?: string } | null)?.display_name ?? null,
-      devotionUserId: m.devotion_user_id ?? null,
-      devotionDisplayName:
-        (m.devotion as { display_name?: string } | null)?.display_name ?? null,
-      devotionTopic: m.devotion_topic ?? null,
-      protocolStatus: m.protocol_status as CouncilMeeting["protocolStatus"],
-      draftProtocolMarkdown: m.draft_protocol_markdown ?? null,
-      draftUpdatedAt: m.draft_updated_at ?? null,
-      approvedProtocolMarkdown: m.approved_protocol_markdown ?? null,
-      protocolApprovedOn: m.protocol_approved_on ?? null,
-      approvalNumber: m.approval_number ?? null,
-      approvedInMeetingNote: m.approved_in_meeting_note ?? null,
-      protocolApprovedAt: m.protocol_approved_at ?? null,
-      revisions: Array.isArray(m.revisions)
-        ? m.revisions.map((r: Record<string, unknown>) => ({
-            id: Number(r.id),
-            councilMeetingId: Number(r.council_meeting_id),
-            markdownContent: String(r.markdown_content),
-            summary: (r.summary as string | null) ?? null,
-            isApprovalSnapshot: Boolean(r.is_approval_snapshot),
-            editedAt: String(r.edited_at),
-            editedByUserId: (r.edited_by_user_id as string | null) ?? null,
-            editedByDisplayName:
-              (r.edited_by as { display_name?: string } | null)?.display_name ?? null,
-          }))
-        : [],
-    }));
+      return (data ?? []).map((m) => ({
+        id: Number(m.id),
+        title: String(m.title),
+        startLocal: String(m.start_local).replace(" ", "T"),
+        endLocal: String(m.end_local).replace(" ", "T"),
+        location: String(m.location),
+        agendaMarkdown: m.agenda_markdown ?? null,
+        notes: m.notes ?? null,
+        minuteTakerUserId: m.minute_taker_user_id ?? null,
+        minuteTakerDisplayName:
+          (m.minute_taker as { display_name?: string } | null)?.display_name ?? null,
+        devotionUserId: m.devotion_user_id ?? null,
+        devotionDisplayName:
+          (m.devotion as { display_name?: string } | null)?.display_name ?? null,
+        devotionTopic: m.devotion_topic ?? null,
+        protocolStatus: m.protocol_status as CouncilMeeting["protocolStatus"],
+        draftProtocolMarkdown: m.draft_protocol_markdown ?? null,
+        draftUpdatedAt: m.draft_updated_at ?? null,
+        approvedProtocolMarkdown: m.approved_protocol_markdown ?? null,
+        protocolApprovedOn: m.protocol_approved_on ?? null,
+        approvalNumber: m.approval_number ?? null,
+        approvedInMeetingNote: m.approved_in_meeting_note ?? null,
+        protocolApprovedAt: m.protocol_approved_at ?? null,
+        revisions: Array.isArray(m.revisions)
+          ? m.revisions.map((r: Record<string, unknown>) => ({
+              id: Number(r.id),
+              councilMeetingId: Number(r.council_meeting_id),
+              markdownContent: String(r.markdown_content),
+              summary: (r.summary as string | null) ?? null,
+              isApprovalSnapshot: Boolean(r.is_approval_snapshot),
+              editedAt: String(r.edited_at),
+              editedByUserId: (r.edited_by_user_id as string | null) ?? null,
+              editedByDisplayName:
+                (r.edited_by as { display_name?: string } | null)?.display_name ?? null,
+            }))
+          : [],
+      }));
+    });
   }
 
   async getCouncilMeetingById(
@@ -1525,6 +1635,7 @@ export class SupabaseParishStore implements ParishStore {
       if (error || !data) throw new Error(error?.message || "Fehler beim Speichern.");
       meetingId = Number(data.id);
     }
+    this.clearRequestCache();
     return (await this.getCouncilMeetingById(meetingId, user))!;
   }
 
