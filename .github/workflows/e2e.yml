@@ -1,0 +1,80 @@
+name: UI & Performance E2E
+
+on:
+  push:
+    branches: [main, Vercel]
+  pull_request:
+    branches: [main, Vercel]
+  workflow_dispatch:
+    inputs:
+      run_live:
+        description: "Run live performance & smoke tests against Vercel production"
+        type: boolean
+        default: false
+
+jobs:
+  unit-and-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm run test
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright UI & Performance suite (local production build)
+        run: npm run test:e2e
+
+      - name: Upload Playwright reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+  live-perf-check:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_live == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Live Vercel Performance & Smoke checks
+        env:
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+        run: npm run test:e2e:live
+
+      - name: Upload Live Performance Summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-perf-summary
+          path: test-results/perf-summary.json
+          retention-days: 14
